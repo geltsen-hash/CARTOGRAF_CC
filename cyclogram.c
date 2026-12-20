@@ -1,7 +1,7 @@
 /*
  * cyclogram.c
  *
- *  Created on: 19 февр. 2025 г.
+ *  Created on: 19 С„РµРІСЂ. 2025 Рі.
  *      Author: user
  */
 #include "_globals.h"
@@ -13,73 +13,39 @@
 #include <string.h>
 #include "CRC16ModBus.h"
 
-#define TX_ADD_TIME 2
 #define DELAY_2ND_CYCLE 50
+//#define DEBUG_SKIP_RX_UNDIRECT /* TEMP: rx1/rx2 (undirect) not emulated */
 
 //uint16_t bIsCartograph = false;
 
-//const uint16_t sectorsCount = 16; // общее число секторов
-//const uint16_t prepareDataTimeMcs = 128; // время ожидания вычиления данных на контроллерах приемников в мкс,
-                                         // кратно 64мкс, но можно указывать любые значения
+//const uint16_t sectorsCount = 16; // РѕР±С‰РµРµ С‡РёСЃР»Рѕ СЃРµРєС‚РѕСЂРѕРІ
+//const uint16_t prepareDataTimeMcs = 128; // РІСЂРµРјСЏ РѕР¶РёРґР°РЅРёСЏ РІС‹С‡РёР»РµРЅРёСЏ РґР°РЅРЅС‹С… РЅР° РєРѕРЅС‚СЂРѕР»Р»РµСЂР°С… РїСЂРёРµРјРЅРёРєРѕРІ РІ РјРєСЃ,
+                                         // РєСЂР°С‚РЅРѕ 64РјРєСЃ, РЅРѕ РјРѕР¶РЅРѕ СѓРєР°Р·С‹РІР°С‚СЊ Р»СЋР±С‹Рµ Р·РЅР°С‡РµРЅРёСЏ
 uint16_t bc_cmd = 0;
 uint16_t condition = 0;
 uint32_t frame = 1;
 
 float gWlim = 0.0;
 float fWgAtStart = 0.0;
-uint16_t gStartSectorIdx;
+
+//===== FLOATING: РїР°СЂР°РјРµС‚СЂС‹ РєРІР°РЅС‚Р° (РІРїРѕСЃР»РµРґСЃС‚РІРёРё РёР· С„Р°Р№Р»Р° РјРµС‚СЂРѕР»РѕРіРёРё) =====
+uint16_t T_active_q    = CYCLE_ACTIVE_QUANTA; /* 1280 quanta = 1600 ms */ // Р°РєС‚РёРІРЅР°СЏ С‡Р°СЃС‚СЊ РєРІР°РЅС‚Р°, РјСЃ
+uint16_t N_sector_meas = 16;                // С‡РёСЃР»Рѕ СЃРµСЂРёР№ T1..T5 РІ РєРІР°РЅС‚Рµ (>=16; РїСЂРё RAW РІСЃРµРіРґР° 16)
+uint16_t Gap_units     = 0;                 // РІС‹С‡РёСЃР»СЏРµРјР°СЏ РїР°СѓР·Р° РјРµР¶РґСѓ СЃРµСЂРёСЏРјРё, РјСЃ
+uint16_t gAngleLog[6][16];                  // СѓРіР»С‹ РѕС‚РїСЂР°РІР»РµРЅРЅС‹С… broadcast [tx][СЃРµСЂРёСЏ] -> RAW
+uint8_t  gWgLog[48];                        // Wg, РѕР±/РјРёРЅ, РїРѕ СЃРµСЂРёСЏРј -> Wg_burst (СѓРїР°РєРѕРІРєР° 2/СЃР»РѕРІРѕ)
+
+// РјР°РїРїРёРЅРі СЃР»РѕС‚РѕРІ 0..3 РЅР°РїСЂР°РІР»РµРЅРЅС‹С… РїСЂРёРµРјРЅРёРєРѕРІ РЅР° РЅРѕРјРµСЂР° РїРµСЂРµРґР°С‚С‡РёРєРѕРІ
+static const uint16_t DirRx_TxMap[2][4] = {{1,2,4,5},{1,2,3,5}}; // Rzx1, Rzx2
 struct TOneWorkCycle wc;
 /*const uint16_t constTx_undirect[6] = {1,2,3,4,5,7};
-const uint16_t constTxByTurn[5][6] = {{3,4,7,7,7,7},{1,2,5,7,7,7},{7,7,7,7,7,7},{7,7,7,7,7,7},{7,7,7,7,7,7}}; //макс. 5 оборотов 6 передатчиков
 const uint16_t constTxWorkTime[7] = {4,4,4,8,8,4,0};*/
 
-float GetWlim(void)
-{
-volatile uint32_t Time, TimeLim;
-volatile uint16_t nTx, nTx_max; //сколько передатчиков
-float wlim;
+// GetWlim СѓРґР°Р»РµРЅР°: СЂР°СЃРїРёСЃР°РЅРёРµ РѕР±РѕСЂРѕС‚РѕРІ РѕС‚РјРµРЅРµРЅРѕ (СЃС‚Р°СЂРѕРіРѕ РїРѕРЅСЏС‚РёСЏ "РѕР±РѕСЂРѕС‚" РЅРµС‚).
 
-  TimeLim = 0;
-  Time = 0;
-  nTx_max = 0;
-
-  for(int i=0; i<5; i++)//сколько нужно оборотов
-   {
-      Time = 0;
-      nTx = 0;
-       for(int j=0; j<6; j++)
-       {
-         if(wc.TxByTurn[SetOfPresets.TBTIndex][i][j]!=7)
-         {
-             Time += wc.TxWorkTime[j];
-             nTx++;
-         }
-       }
-
-       if(Time > TimeLim)
-       {
-           TimeLim = Time;
-           nTx_max = nTx;
-       }
-
-   }
-
-  TimeLim = TimeLim + TX_ADD_TIME + nTx_max;
-  if(TimeLim>0)
-      wlim = 125*PI/(TimeLim); //w = (22.5*1000*(pi/180))/T
-  else
-      wlim = 1;
-
-  return wlim;
-}
-
-// Конструктор по умолчанию
+// РљРѕРЅСЃС‚СЂСѓРєС‚РѕСЂ РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ
 void TOneWorkCycle_Create()
 {
-  memcpy(&wc.Tx_undirect, &(Metro.turn_presets.Tx_undirect[0]), sizeof(wc.Tx_undirect));
-  memcpy(&wc.TxByTurn, &(Metro.turn_presets.Tx_by_turn[0]), sizeof(wc.TxByTurn));
-  memcpy(&wc.TxWorkTime, &(Metro.turn_presets.tx_work_time_units[0]), sizeof(wc.TxWorkTime));
-
   GPIO_writePin(led1, 0);
   GPIO_writePin(led2, 0);
   GPIO_writePin(led3, 0);
@@ -87,47 +53,30 @@ void TOneWorkCycle_Create()
 
   if(CheckMetroData() == 0)
   {
-      GPIO_writePin(led3, 1); //ошибка в файле метрологии
+      GPIO_writePin(led3, 1); //РѕС€РёР±РєР° РІ С„Р°Р№Р»Рµ РјРµС‚СЂРѕР»РѕРіРёРё
   }
-  else
-  {
-      gWlim = GetWlim(); //Проверка предельной скорости
-        if(gWlim > 0) //Индикатор скорости
-        {
-          if(fabs(Wg)>=gWlim)
-          {
-              GPIO_writePin(led3, 1);
-              delay_ms(50);
-          }
-          else
-          {
-              GPIO_writePin(led3, 0);
-          }
-        }
-  }
-
   fWgAtStart = (fabs(Wg)*30.0)/PI;
 
-  if(gWorkType == TYPE_CARTOGRAPH) //======================================КАРТОГРАФ==================================
+  if(gWorkType == TYPE_CARTOGRAPH) //======================================РљРђР РўРћР“Р РђР¤==================================
   {
-    if(fabs(Wg)>=(PI*SetOfPresets.MinRotSpeed)/30.0) //2*pi
+    if(fabs(Wg)>=(PI*Metro.MinRotSpeed)/30.0) //2*pi
       wc.isDirectCycle = true;
     else
       wc.isDirectCycle = false;
 
     wc.freqMode = (FMode)((Metro.select_key >> 24) & 0x0003);
 
-    if(wc.freqMode == FMODE_400_ONLY)//только 400
+    if(wc.freqMode == FMODE_400_ONLY)//С‚РѕР»СЊРєРѕ 400
     {
         wc.currFreq = Metro.F[0];
     }
-    else if(wc.freqMode == FMODE_2000_ONLY) //только 2000
+    else if(wc.freqMode == FMODE_2000_ONLY) //С‚РѕР»СЊРєРѕ 2000
     {
         wc.currFreq = Metro.F[1];
     }
     else if(wc.freqMode == FMODE_BOTH)
     {
-        if(frame & 1) //по очереди: четный-нечетный фрейм
+        if(frame & 1) //РїРѕ РѕС‡РµСЂРµРґРё: С‡РµС‚РЅС‹Р№-РЅРµС‡РµС‚РЅС‹Р№ С„СЂРµР№Рј
         {
             wc.currFreq = Metro.F[0];
         }
@@ -138,26 +87,14 @@ void TOneWorkCycle_Create()
     }
     else
     {
-        GPIO_writePin(led3, 1); //ошибка в файле метрологии
+        GPIO_writePin(led3, 1); //РѕС€РёР±РєР° РІ С„Р°Р№Р»Рµ РјРµС‚СЂРѕР»РѕРіРёРё
     }
 
-    for(int i=0; i<5; i++)//сколько нужно оборотов
-    {
-      for(int j=0; j<6; j++)
-      {
-        if(wc.TxByTurn[SetOfPresets.TBTIndex][i][j]!=7)
-        {
-          wc.turnsCount++;
-          break;
-        }
-      }
-    }
   }
-  else if(gWorkType == TYPE_LWD_4TX) //======================================ИНДУКЦИОННИК==================================
+  else if(gWorkType == TYPE_LWD_4TX) //======================================РРќР”РЈРљР¦РРћРќРќРРљ==================================
   {
-      //в этом режиме всегда ненапр. измерения 4 передатчика + молчащий по 4 мс
+      //РІ СЌС‚РѕРј СЂРµР¶РёРјРµ РІСЃРµРіРґР° РЅРµРЅР°РїСЂ. РёР·РјРµСЂРµРЅРёСЏ 4 РїРµСЂРµРґР°С‚С‡РёРєР° + РјРѕР»С‡Р°С‰РёР№ РїРѕ 4 РјСЃ
       wc.isDirectCycle = false;
-      wc.turnsCount = 1;
       wc.currFreq = Metro.F[0];
 
       wc.Tx_undirect[0] = 1;
@@ -167,33 +104,24 @@ void TOneWorkCycle_Create()
       wc.Tx_undirect[4] = 7;
       wc.Tx_undirect[5] = 7;
 
-      wc.TxWorkTime[0] = 4; //молчащий
-      wc.TxWorkTime[1] = 4;
-      wc.TxWorkTime[2] = 4;
-      wc.TxWorkTime[3] = 4;
-      wc.TxWorkTime[4] = 4;
 
       wc.delay2ndCycle = DELAY_2ND_CYCLE;
   }
   else
   {
-      //неподдерживаемый тип
+      //РЅРµРїРѕРґРґРµСЂР¶РёРІР°РµРјС‹Р№ С‚РёРї
       GPIO_writePin(led3, 1);
       delay_ms(500);
   }
 
   wc.inclinoSector = 0;
   wc.sectorCounter = 0;
-  wc.turnsCount = 0;
-  wc.turnCounter = 0;
-  wc.indexTxByTurn = 0; // для молчащих передатчиков это не важно
-  wc.currTx = 0; // начинаем всегда с молчащих передатчиков
+  wc.indexTxByTurn = 0; // РґР»СЏ РјРѕР»С‡Р°С‰РёС… РїРµСЂРµРґР°С‚С‡РёРєРѕРІ СЌС‚Рѕ РЅРµ РІР°Р¶РЅРѕ
+  wc.currTx = 0; // РЅР°С‡РёРЅР°РµРј РІСЃРµРіРґР° СЃ РјРѕР»С‡Р°С‰РёС… РїРµСЂРµРґР°С‚С‡РёРєРѕРІ
   wc.timeUnitCounter = 0;
-  wc.allTimeUnits = wc.TxWorkTime[0]; // число тиков для молчащих передатчиков
+  wc.allTimeUnits = TX_SLOT_QUANTA; // С‡РёСЃР»Рѕ С‚РёРєРѕРІ РґР»СЏ РјРѕР»С‡Р°С‰РёС… РїРµСЂРµРґР°С‚С‡РёРєРѕРІ
   wc.prepareDataTimeMcsCounter = 0;
-  wc.waitNextSector = false;
-  wc.wasNewSectorInt = false;
-  wc.wasADCInt = false;
+  wc.lastSchedQuanta = wc.schedQuanta;
   wc.bFinishFlag = false;
   wc.bTxActive = false;
 
@@ -217,27 +145,41 @@ void WorkCyclogram()
   if(wc.currSubState==DMCSS_WaitForRequest)
   {
     if(bExtCmdGetData)
-    { // пришла команда от Олега на получение данных:
+    { // РїСЂРёС€Р»Р° РєРѕРјР°РЅРґР° РѕС‚ РћР»РµРіР° РЅР° РїРѕР»СѓС‡РµРЅРёРµ РґР°РЅРЅС‹С…:
         bExtCmdGetData = false;
-      //1. Отправляем данные Олегу - делаем это блокирующими посылками
+      //1. РћС‚РїСЂР°РІР»СЏРµРј РґР°РЅРЅС‹Рµ РћР»РµРіСѓ - РґРµР»Р°РµРј СЌС‚Рѕ Р±Р»РѕРєРёСЂСѓСЋС‰РёРјРё РїРѕСЃС‹Р»РєР°РјРё
 
-      //2. Инициализируем счетчики и переменные и переходим в сбор данных для первого кванта:
-        wc.turnCounter = 0;  // в цикле может быть несколько оборотов. Они все должны уложиться в 2 секунды
-        wc.indexTxByTurn = 0; // начинаем с начального передатчика
-        wc.sectorCounter = 0; // это просто счетчик секторов, который начинается с нуля а заканчивается 15;
-                         // собственно привязка к конкретному сектору заключается в inclinoSector
+      //2. РРЅРёС†РёР°Р»РёР·РёСЂСѓРµРј СЃС‡РµС‚С‡РёРєРё Рё РїРµСЂРµРјРµРЅРЅС‹Рµ Рё РїРµСЂРµС…РѕРґРёРј РІ СЃР±РѕСЂ РґР°РЅРЅС‹С… РґР»СЏ РїРµСЂРІРѕРіРѕ РєРІР°РЅС‚Р°:
+        wc.indexTxByTurn = 0; // РЅР°С‡РёРЅР°РµРј СЃ РЅР°С‡Р°Р»СЊРЅРѕРіРѕ РїРµСЂРµРґР°С‚С‡РёРєР°
+        wc.sectorCounter = 0; // СЌС‚Рѕ РїСЂРѕСЃС‚Рѕ СЃС‡РµС‚С‡РёРє СЃРµРєС‚РѕСЂРѕРІ, РєРѕС‚РѕСЂС‹Р№ РЅР°С‡РёРЅР°РµС‚СЃСЏ СЃ РЅСѓР»СЏ Р° Р·Р°РєР°РЅС‡РёРІР°РµС‚СЃСЏ 15;
+                         // СЃРѕР±СЃС‚РІРµРЅРЅРѕ РїСЂРёРІСЏР·РєР° Рє РєРѕРЅРєСЂРµС‚РЅРѕРјСѓ СЃРµРєС‚РѕСЂСѓ Р·Р°РєР»СЋС‡Р°РµС‚СЃСЏ РІ inclinoSector
 
-        wc.currTx = 0; // молчащий передатчик
-        wc.allTimeUnits = wc.TxWorkTime[wc.currTx]+TX_ADD_TIME;
+        wc.currTx = 0; // РјРѕР»С‡Р°С‰РёР№ РїРµСЂРµРґР°С‚С‡РёРє
+        wc.allTimeUnits = TX_SLOT_QUANTA;
         wc.timeUnitCounter = 0;
         wc.bFinishFlag = false;
-        wc.cycleStartTime_ms = GetNow(); // здесь начали считать время цикла;
+        wc.burstCounter = 0;
+        memset(gAngleLog, 0, sizeof(gAngleLog));
+        memset(gWgLog, 0, sizeof(gWgLog));
+        N_sector_meas = Metro.N_sector_meas; // С‡РёСЃР»Рѕ СЃРµСЂРёР№ РёР· С„Р°Р№Р»Р° РјРµС‚СЂРѕР»РѕРіРёРё
+        if(IsRawMode())
+            N_sector_meas = 16; //СЂРµР¶РёРј РљР°СЂС‚РѕРіСЂР°С„+RAW - Р¶РµСЃС‚РєРѕ 16 СЃРµСЂРёР№
+        { //СЂР°СЃС‡РµС‚ РїР°СѓР·С‹ РјРµР¶РґСѓ СЃРµСЂРёСЏРјРё РёР· Р±СЋРґР¶РµС‚Р° T_active_ms
+            uint16_t series_q = N_DIR_TX*TX_SLOT_QUANTA;
+            uint32_t budget = T_active_q - TX_SLOT_QUANTA; //РјРёРЅСѓСЃ РјРѕР»С‡Р°С‰РёР№
+            uint16_t max_series = GetMaxSectorMeasurements(T_active_q, MIN_SECTOR_GAP_QUANTA);
+            if(N_sector_meas < 16) N_sector_meas = 16; //РјРёРЅРёРјСѓРј РґР»СЏ РЅР°РїСЂР°РІР»РµРЅРЅРѕРіРѕ С†РёРєР»Р°
+            if(N_sector_meas > max_series)
+                N_sector_meas = max_series; //clamp - N РЅРµ РІР»РµР·Р°РµС‚
+            Gap_units = (uint16_t)((budget - (uint32_t)N_sector_meas*series_q)/N_sector_meas);
+        }
+        wc.cycleStartTime_ms = GetNow(); // Р·РґРµСЃСЊ РЅР°С‡Р°Р»Рё СЃС‡РёС‚Р°С‚СЊ РІСЂРµРјСЏ С†РёРєР»Р°;
         GPIO_writePin(led1, 0);
         GPIO_writePin(led2, 1); //begin --------------------------
         //GPIO_writePin(led3, 0);
         GPIO_writePin(led4, 0);
 #ifndef EMUL
-        CAN_Send_Broadcast(); //0-й молчащий передатчик
+        CAN_Send_Broadcast(); //0-Р№ РјРѕР»С‡Р°С‰РёР№ РїРµСЂРµРґР°С‚С‡РёРє
 #endif
         wc.bTxActive = true;
         wc.currSubState = DMCSS_SilentTxState;
@@ -245,28 +187,30 @@ void WorkCyclogram()
   }
   else if(wc.currSubState==DMCSS_SilentTxState)
   {
-    if(wc.wasADCInt)
-    {  // было прерывание от АЦП
-        wc.wasADCInt = false;
-        wc.timeUnitCounter++;
+    uint16_t dQuanta = wc.schedQuanta - wc.lastSchedQuanta;
+    if(dQuanta)
+    {  // Р±С‹Р»Рѕ РїСЂРµСЂС‹РІР°РЅРёРµ РѕС‚ РђР¦Рџ
+        wc.lastSchedQuanta += dQuanta;
+        wc.timeUnitCounter += dQuanta;
       if(wc.timeUnitCounter>=wc.allTimeUnits)
-      { // переходим к следующему передатчику:
+      { // РїРµСЂРµС…РѕРґРёРј Рє СЃР»РµРґСѓСЋС‰РµРјСѓ РїРµСЂРµРґР°С‚С‡РёРєСѓ:
         wc.timeUnitCounter = 0;
-        if(wc.isDirectCycle) // направленный цикл
+        if(wc.isDirectCycle || gWorkType==TYPE_CARTOGRAPH) // РЅР°РїСЂР°РІР»РµРЅРЅС‹Р№ С†РёРєР» (FLOATING: Р±РµР· СЃРµРєС‚РѕСЂРѕРІ, СЃСЂР°Р·Сѓ Tzz1)
         {
-            wc.currTx = wc.TxByTurn[SetOfPresets.TBTIndex][wc.turnCounter][wc.indexTxByTurn];  // текущий номер передатчика
-            wc.allTimeUnits = wc.TxWorkTime[wc.currTx]+TX_ADD_TIME;
-            apsMMode = APS_READY; //готовим сетку 1 передатчик ждет момента захвата 1 точки след. сектора (1 сектор запас)
-            wc.bTxActive = false; //поэтому здесь он не включается
-            wc.waitNextSector = true;
-            wc.wasNewSectorInt = false;//!
+            wc.currTx = 1;
+            wc.allTimeUnits = TX_SLOT_QUANTA;
+            wc.timeUnitCounter = 0;
+#ifndef EMUL
+            CAN_Send_Broadcast();
+#endif
+            wc.bTxActive = true;
         }
-        else //ненаправленный цикл
+        else //РЅРµРЅР°РїСЂР°РІР»РµРЅРЅС‹Р№ С†РёРєР»
         {
             wc.currTx = wc.Tx_undirect[wc.indexTxByTurn];
-            wc.allTimeUnits = wc.TxWorkTime[wc.currTx]+TX_ADD_TIME;
+            wc.allTimeUnits = TX_SLOT_QUANTA;
 #ifndef EMUL
-            CAN_Send_Broadcast(); //1-й передатчик
+            CAN_Send_Broadcast(); //1-Р№ РїРµСЂРµРґР°С‚С‡РёРє
 #endif
             wc.bTxActive = true;
         }
@@ -277,151 +221,103 @@ void WorkCyclogram()
 
   else if(wc.currSubState==DMCSS_IntermedialState)
   {
-        if(wc.wasADCInt==true)
-        {  // было прерывание от АЦП
-            wc.wasADCInt = false;
-           if(wc.bTxActive == true)
-           {
-             wc.timeUnitCounter++;
-             if(wc.timeUnitCounter>=wc.allTimeUnits) //время работы текущего передатчика вышло
-             { // переходим к следующему передатчику:
-               wc.bTxActive = false;
-               if(wc.indexTxByTurn<6)
-               {
-                  wc.indexTxByTurn++;
-               }
-               else
-               {
-                   //оборот завершен?
-               }
-               if(wc.isDirectCycle)//---------------НАПРАВЛЕННЫЙ ЦИКЛ------------------------
-               {
-                 if((wc.indexTxByTurn<6)&&(wc.TxByTurn[SetOfPresets.TBTIndex][wc.turnCounter][wc.indexTxByTurn]!=7))
-                 { // если новый передатчик существует:
-                     wc.currTx = wc.TxByTurn[SetOfPresets.TBTIndex][wc.turnCounter][wc.indexTxByTurn];
-                     wc.allTimeUnits = wc.TxWorkTime[wc.currTx]+TX_ADD_TIME;
-                     wc.timeUnitCounter = 0;
-                     //wc.waitNextSector = true;
-                     // посылаем команду на новый передатчик
-#ifndef EMUL
-                     CAN_Send_Broadcast();
-#endif
-                     wc.bTxActive = true;
-                 }
-                 else
-                 { // кончился набор передатчиков для данного сектора, готовим под новый сектор
-                   // Проверяем не кончились ли у нас сектора и обороты:
-                   wc.sectorCounter++;
-                   if(wc.sectorCounter>=SECTORS_COUNT || apsMMode == APS_COMPLETE)//todo учесть пропуск сектора
-                   { // начинаем новый оборот
-                       wc.sectorCounter = 0;
-                       wc.turnCounter++;
-                       if(apsMMode != APS_COMPLETE)
-                           GPIO_writePin(led4, 1);
-                       apsMMode = APS_READY;
-                     if(wc.turnCounter>=wc.turnsCount)
-                     { // закончили все обороты цикла, можно выходить на обработку
-                         wc.turnCounter = 0;
-                         apsMMode = APS_IDLE;
-                         wc.wasNewSectorInt = false;
-                         // Здесь собственно вываливаемся на обработку:
-                         // Посылаем команду на окончание цикла:
-                         wc.bFinishFlag = true;
-                         wc.bTxActive = false;
-#ifndef EMUL
-                     CAN_Send_Broadcast();
-
-                   // И переходим в состояние ожидания подготовки данных:
-                     wc.currSubState = DMCSS_PreparingData;
-#else
-                     wc.currSubState = DMCSS_GettingData;
-#endif
-                     }
-                     else
-                     {  // закончили не все обороты цикла, переходим к следующиму обороту данного цикла:
-                       wc.indexTxByTurn = 0;
-                       wc.currTx = wc.TxByTurn[SetOfPresets.TBTIndex][wc.turnCounter][wc.indexTxByTurn];
-                       wc.allTimeUnits = wc.TxWorkTime[wc.currTx]+TX_ADD_TIME;
-                       wc.timeUnitCounter = 0;
-                       wc.waitNextSector = true;
-                       // Состояние конечного автомата не изменяем!
-                     }
-                   }
-                   else
-                   {
-                       wc.indexTxByTurn = 0;
-                       wc.currTx = wc.TxByTurn[SetOfPresets.TBTIndex][wc.turnCounter][wc.indexTxByTurn];
-                       wc.allTimeUnits = wc.TxWorkTime[wc.currTx]+TX_ADD_TIME;
-                       wc.timeUnitCounter = 0;
-                       wc.waitNextSector = true;
-                       wc.bTxActive = false;
-                   }
-                 }
-               }
-               else //---------------НЕНАПРАВЛЕННЫЙ ЦИКЛ------------------------
-               { // если цикл ненаправленный, то окончание передатчиков
-                 if((wc.indexTxByTurn<6)&&(wc.Tx_undirect[wc.indexTxByTurn]!=7))
-                 { // если новый передатчик существует:
-                     wc.currTx = wc.Tx_undirect[wc.indexTxByTurn];
-                     wc.allTimeUnits = wc.TxWorkTime[wc.currTx]+TX_ADD_TIME;
-                     wc.timeUnitCounter = 0;
-                     // посылаем команду на новый передатчик
-                     wc.bTxActive = true;
-#ifndef EMUL
-                     CAN_Send_Broadcast();
-#endif
-                 }
-                 else
-                 {
-                     wc.turnCounter = 0;
-                   // Здесь собственно вываливаемся на обработку:
-                   // Посылаем команду на окончание цикла:
-                     wc.bFinishFlag = true;
-                     wc.bTxActive = false;
-#ifndef EMUL
-                     CAN_Send_Broadcast();
-
-                   // И переходим в состояние ожидания подготовки данных:
-                     wc.currSubState = DMCSS_PreparingData;
-#else
-                     wc.currSubState = DMCSS_GettingData;
-#endif
-                 }
-               }//endif isDirectCycle
-             }//endif wc.timeUnitCounter>=wc.allTimeUnits
-           }//endif txactive
-
-           // Если было прерывание от инклинометра по новому сектору:
-            if(wc.wasNewSectorInt && wc.isDirectCycle)
+        uint16_t dQuanta = wc.schedQuanta - wc.lastSchedQuanta;
+        if(dQuanta)
+        {  // Р±С‹Р»Рѕ РїСЂРµСЂС‹РІР°РЅРёРµ РѕС‚ РђР¦Рџ (1 С‚РёРє = 1 РјСЃ)
+            wc.lastSchedQuanta += dQuanta;
+            wc.timeUnitCounter += dQuanta;
+            if(wc.timeUnitCounter>=wc.allTimeUnits)
             {
-              wc.wasNewSectorInt = false;
-              if(wc.waitNextSector)
-              {
-                  wc.waitNextSector = false;
-                  //GPIO_writePin(led4, 1); /////////////////////////////////////////////////////
-                // Здесь посылаем команду на начало работы
+                wc.timeUnitCounter = 0;
+                if(wc.isDirectCycle || gWorkType==TYPE_CARTOGRAPH)//---------------РќРђРџР РђР’Р›Р•РќРќР«Р™ Р¦РРљР› (FLOATING: Р±РµР· СЃРµРєС‚РѕСЂРѕРІ)------------------------
+                {
+                    if(wc.bTxActive)//Р·Р°РєРѕРЅС‡РёР»СЃСЏ Р±СѓСЂСЃС‚ С‚РµРєСѓС‰РµРіРѕ РїРµСЂРµРґР°С‚С‡РёРєР°
+                    {
+                        if(wc.currTx < N_DIR_TX)//РІ СЃРµСЂРёРё РѕСЃС‚Р°Р»РёСЃСЊ РїРµСЂРµРґР°С‚С‡РёРєРё
+                        {
+                            wc.currTx++;
+                            wc.allTimeUnits = TX_SLOT_QUANTA;
 #ifndef EMUL
-                  CAN_Send_Broadcast();
+                            CAN_Send_Broadcast();
 #endif
-                  wc.bTxActive = true;
-              }
-            }
+                        }
+                        else//СЃРµСЂРёСЏ Tzz1..Tzz5 Р·Р°РІРµСЂС€РµРЅР° - РїР°СѓР·Р° РјРµР¶РґСѓ СЃРµСЂРёСЏРјРё
+                        {
+                            wc.bTxActive = false;
+                            wc.allTimeUnits = Gap_units;
+                        }
+                    }
+                    else//Р·Р°РєРѕРЅС‡РёР»Р°СЃСЊ РїР°СѓР·Р° РјРµР¶РґСѓ СЃРµСЂРёСЏРјРё - РЅРѕРІР°СЏ СЃРµСЂРёСЏ РёР»Рё РєРѕРЅРµС† РєРІР°РЅС‚Р°
+                    {
+                        wc.burstCounter++;
+                        if(wc.burstCounter >= N_sector_meas || !wc.isDirectCycle)//РєРІР°РЅС‚ Р·Р°РІРµСЂС€РµРЅ
+                        {
+                            wc.burstCounter = 0;
+                            wc.bFinishFlag = true;
+                            wc.bTxActive = false;
+#ifndef EMUL
+                            CAN_Send_Broadcast();
+                            wc.currSubState = DMCSS_PreparingData;
+#else
+                            wc.currSubState = DMCSS_GettingData;
+#endif
+                        }
+                        else//РЅРѕРІР°СЏ СЃРµСЂРёСЏ: СЃРЅРѕРІР° СЃ РїРµСЂРІРѕРіРѕ РїРµСЂРµРґР°С‚С‡РёРєР°
+                        {
+                            wc.currTx = 1;
+                            wc.allTimeUnits = TX_SLOT_QUANTA;
+#ifndef EMUL
+                            CAN_Send_Broadcast();
+#endif
+                            wc.bTxActive = true;
+                        }
+                    }
+                }
+                else //---------------РќР•РќРђРџР РђР’Р›Р•РќРќР«Р™ Р¦РРљР›------------------------
+                {
+                    if(wc.bTxActive)
+                    {
+                        wc.bTxActive = false;
+                        if(wc.indexTxByTurn<6)
+                        {
+                            wc.indexTxByTurn++;
+                        }
+                        if((wc.indexTxByTurn<6)&&(wc.Tx_undirect[wc.indexTxByTurn]!=7))
+                        { // РµСЃР»Рё РЅРѕРІС‹Р№ РїРµСЂРµРґР°С‚С‡РёРє СЃСѓС‰РµСЃС‚РІСѓРµС‚:
+                            wc.currTx = wc.Tx_undirect[wc.indexTxByTurn];
+                            wc.allTimeUnits = TX_SLOT_QUANTA;
+                            wc.bTxActive = true;
+#ifndef EMUL
+                            CAN_Send_Broadcast();
+#endif
+                        }
+                        else
+                        {
+                            wc.bFinishFlag = true;
+                            wc.bTxActive = false;
+#ifndef EMUL
+                            CAN_Send_Broadcast();
+                            wc.currSubState = DMCSS_PreparingData;
+#else
+                            wc.currSubState = DMCSS_GettingData;
+#endif
+                        }
+                    }
+                }//endif isDirectCycle
+            }//endif wc.timeUnitCounter>=wc.allTimeUnits
           }//endif wasadcint
-    // Если вышло время максимальной длительности цикла, то вываливаемся:
+    // Р•СЃР»Рё РІС‹С€Р»Рѕ РІСЂРµРјСЏ РјР°РєСЃРёРјР°Р»СЊРЅРѕР№ РґР»РёС‚РµР»СЊРЅРѕСЃС‚Рё С†РёРєР»Р°, С‚Рѕ РІС‹РІР°Р»РёРІР°РµРјСЃСЏ:
     if((wc.cycleStartTime_ms + MAX_CYCLE_TIME_MS) <= GetNow())
     {
-        wc.turnCounter = 0;
-      // Здесь собственно вываливаемся на обработку:
-      // Посылаем команду на окончание цикла:
+      // Р—РґРµСЃСЊ СЃРѕР±СЃС‚РІРµРЅРЅРѕ РІС‹РІР°Р»РёРІР°РµРјСЃСЏ РЅР° РѕР±СЂР°Р±РѕС‚РєСѓ:
+      // РџРѕСЃС‹Р»Р°РµРј РєРѕРјР°РЅРґСѓ РЅР° РѕРєРѕРЅС‡Р°РЅРёРµ С†РёРєР»Р°:
         wc.bFinishFlag = true;
         wc.bTxActive = false;
 #ifndef EMUL
         CAN_Send_Broadcast();
-        // И переходим в состояние ожидания подготовки данных:
+        // Р РїРµСЂРµС…РѕРґРёРј РІ СЃРѕСЃС‚РѕСЏРЅРёРµ РѕР¶РёРґР°РЅРёСЏ РїРѕРґРіРѕС‚РѕРІРєРё РґР°РЅРЅС‹С…:
         wc.currSubState = DMCSS_PreparingData;
-        CPUTimer_setPeriod(TIMER_US_BASE, 0xFFFFFFFF);//1us
-        CPUTimer_reloadTimerCounter(TIMER_US_BASE);
-        CPUTimer_startTimer(TIMER_US_BASE);
+        wc.rxPrepT0 = CPUTimer_getTimerCount(TIMER_US_BASE);
 #else
         wc.currSubState = DMCSS_GettingData;
 #endif
@@ -430,8 +326,8 @@ void WorkCyclogram()
   }
   else if(wc.currSubState==DMCSS_PreparingData)
   {
-    // ждем по времени и переходим в состояние приема данных из приемников :
-    if(CPUTimer_getTimerCount(TIMER_US_BASE) < 0xFFFFFFFF - RX_PREPARETIME_US)
+    // Р¶РґРµРј РїРѕ РІСЂРµРјРµРЅРё Рё РїРµСЂРµС…РѕРґРёРј РІ СЃРѕСЃС‚РѕСЏРЅРёРµ РїСЂРёРµРјР° РґР°РЅРЅС‹С… РёР· РїСЂРёРµРјРЅРёРєРѕРІ :
+    if((wc.rxPrepT0 - CPUTimer_getTimerCount(TIMER_US_BASE)) > RX_PREPARETIME_US)
     {
         wc.currSubState = DMCSS_GettingData;
         //CPUTimer_stopTimer(TIMER_US_BASE); //1.12.2025
@@ -444,66 +340,80 @@ void WorkCyclogram()
       memset(&GPData, 0x00, sizeof(GPData));
 
       if(gWorkType == TYPE_CARTOGRAPH)
-          AllData[bFreq].frame = frame++; //для картографа инктементируем фрейм тут
+          AllData[bFreq].frame = frame++; //РґР»СЏ РєР°СЂС‚РѕРіСЂР°С„Р° РёРЅРєС‚РµРјРµРЅС‚РёСЂСѓРµРј С„СЂРµР№Рј С‚СѓС‚
 
-      AllData[bFreq].start_sector = gStartSectorIdx;
+      // TODO(FLOATING): start_sector removed; Wg_burst profile in stage 3
 #ifndef EMUL
-    // Принимаем последовательно данные со всех приемников:
+    // РџСЂРёРЅРёРјР°РµРј РїРѕСЃР»РµРґРѕРІР°С‚РµР»СЊРЅРѕ РґР°РЅРЅС‹Рµ СЃРѕ РІСЃРµС… РїСЂРёРµРјРЅРёРєРѕРІ:
       volatile uint16_t success;
-      success = CAN_GetRxdata(1); //с 1 приемника получаем данные всегда
+#ifndef DEBUG_SKIP_RX_UNDIRECT
+      success = CAN_GetRxdata(1); //СЃ 1 РїСЂРёРµРјРЅРёРєР° РїРѕР»СѓС‡Р°РµРј РґР°РЅРЅС‹Рµ РІСЃРµРіРґР°
       if(success)
       {
-          crc = CRC16(gCANBuffer, sizeof(struct undirect_RX)*2); //подсчет CRC
-          crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+          crc = CRC16(gCANBuffer, sizeof(struct undirect_RX)*2); //РїРѕРґСЃС‡РµС‚ CRC
+          crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
           if(crc == crc_rx)
-              PackBuffer(gCANBuffer, (uint16_t *)&(AllData[bFreq].R_zz), sizeof(struct undirect_RX)); // было 40
+              PackBuffer(gCANBuffer, (uint16_t *)&(AllData[bFreq].R_zz), sizeof(struct undirect_RX)); // Р±С‹Р»Рѕ 40
           else
-              GPIO_writePin(led4, 1);
+          {
+              GPIO_writePin(led3, 1);
+              if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+          }
       }
+#endif
 
-      if(wc.isDirectCycle)//если направленный цикл - забираем данные с 3 и 4 приемника
+      if(wc.isDirectCycle)//РµСЃР»Рё РЅР°РїСЂР°РІР»РµРЅРЅС‹Р№ С†РёРєР» - Р·Р°Р±РёСЂР°РµРј РґР°РЅРЅС‹Рµ СЃ 3 Рё 4 РїСЂРёРµРјРЅРёРєР°
       {
           success = CAN_GetRxdata(3);
           if(success)
           {
-              crc = CRC16(gCANBuffer, sizeof(struct direct_RX)*2); //подсчет CRC
-              crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+              crc = CRC16(gCANBuffer, sizeof(struct direct_RX_CAN)*2); //РїРѕРґСЃС‡РµС‚ CRC
+              crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
               if(crc == crc_rx)
-                  PackBuffer(gCANBuffer, (uint16_t *)&(AllData[bFreq].R_zx[0]), sizeof(struct direct_RX));
+                  PackDirectRxBuffer(gCANBuffer, &AllData[bFreq].R_zx[0]);
               else
-                  GPIO_writePin(led4, 1);
+              {
+                  GPIO_writePin(led3, 1);
+                  if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+              }
           }
 
           success = CAN_GetRxdata(4);
           if(success)
           {
-              crc = CRC16(gCANBuffer, sizeof(struct direct_RX)*2); //подсчет CRC
-              crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение
+              crc = CRC16(gCANBuffer, sizeof(struct direct_RX_CAN)*2); //РїРѕРґСЃС‡РµС‚ CRC
+              crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ
               if(crc == crc_rx)
-                  PackBuffer(gCANBuffer, (uint16_t *)&(AllData[bFreq].R_zx[1]), sizeof(struct direct_RX));
+                  PackDirectRxBuffer(gCANBuffer, &AllData[bFreq].R_zx[1]);
               else
-                  GPIO_writePin(led4, 1);
+              {
+                  GPIO_writePin(led3, 1);
+                  if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+              }
           }
 
-          //10.04.2026 DataValid - для телесистемы
+          //10.04.2026 DataValid - РґР»СЏ С‚РµР»РµСЃРёСЃС‚РµРјС‹
           if(AllData[bFreq].R_zx[0].condition != 0 && AllData[bFreq].R_zx[1].condition != 0)
               AllData[bFreq].DataValid = 1;
           else
               AllData[bFreq].DataValid = 0;
 
 
-          if(SetOfPresets.DebugSession & 0x0001)//Получение RAW data со всех направленных приемников
+          if(IsRawMode())//РџРѕР»СѓС‡РµРЅРёРµ RAW data СЃРѕ РІСЃРµС… РЅР°РїСЂР°РІР»РµРЅРЅС‹С… РїСЂРёРµРјРЅРёРєРѕРІ
           {
-             //3 приемник
+             //3 РїСЂРёРµРјРЅРёРє
             success = CAN_GetRxdataRAW(3, 1); //RX3 TX1
             if(success)
             {
-              crc = CRC16(gCANBuffer, sizeof(struct _16_sector_data)*2); //подсчет CRC
-              crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+              crc = CRC16(gCANBuffer, 128 /* СЃР»РѕРІ: Р±Р»РѕРє I/Q РѕС‚ РїСЂРёС‘РјРЅРёРєР°, РїСЂРѕС‚РѕРєРѕР» РЅРµ РјРµРЅСЏР»СЃСЏ */); //РїРѕРґСЃС‡РµС‚ CRC
+              crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
               if(crc == crc_rx)
                   PackBuffer(gCANBuffer, (uint16_t *)&(AllRxDataRAW.Rx_L[0]), 64);
               else
-                  GPIO_writePin(led4, 1);
+              {
+                  GPIO_writePin(led3, 1);
+                  if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+              }
 
               //AllData[bFreq].TXSectorCondition[0] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
@@ -511,12 +421,15 @@ void WorkCyclogram()
             success = CAN_GetRxdataRAW(3, 2); //RX3 TX2
             if(success)
             {
-                crc = CRC16(gCANBuffer, sizeof(struct _16_sector_data)*2); //подсчет CRC
-                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+                crc = CRC16(gCANBuffer, 128 /* СЃР»РѕРІ: Р±Р»РѕРє I/Q РѕС‚ РїСЂРёС‘РјРЅРёРєР°, РїСЂРѕС‚РѕРєРѕР» РЅРµ РјРµРЅСЏР»СЃСЏ */); //РїРѕРґСЃС‡РµС‚ CRC
+                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
                 if(crc == crc_rx)
                     PackBuffer(gCANBuffer, (uint16_t *)&(AllRxDataRAW.Rx_L[1]), 64);
                 else
-                    GPIO_writePin(led4, 1);
+                {
+                    GPIO_writePin(led3, 1);
+                    if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+                }
 
                 //AllData[bFreq].TXSectorCondition[1] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
@@ -524,12 +437,15 @@ void WorkCyclogram()
             success = CAN_GetRxdataRAW(3, 4); //RX3 TX4
             if(success)
             {
-                crc = CRC16(gCANBuffer, sizeof(struct _16_sector_data)*2); //подсчет CRC
-                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+                crc = CRC16(gCANBuffer, 128 /* СЃР»РѕРІ: Р±Р»РѕРє I/Q РѕС‚ РїСЂРёС‘РјРЅРёРєР°, РїСЂРѕС‚РѕРєРѕР» РЅРµ РјРµРЅСЏР»СЃСЏ */); //РїРѕРґСЃС‡РµС‚ CRC
+                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
                 if(crc == crc_rx)
                     PackBuffer(gCANBuffer, (uint16_t *)&(AllRxDataRAW.Rx_L[2]), 64);
                 else
-                    GPIO_writePin(led4, 1);
+                {
+                    GPIO_writePin(led3, 1);
+                    if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+                }
 
                 //AllData[bFreq].TXSectorCondition[2] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
@@ -537,65 +453,88 @@ void WorkCyclogram()
             success = CAN_GetRxdataRAW(3, 5); //RX3 TX5
             if(success)
             {
-                crc = CRC16(gCANBuffer, sizeof(struct _16_sector_data)*2); //подсчет CRC
-                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+                crc = CRC16(gCANBuffer, 128 /* СЃР»РѕРІ: Р±Р»РѕРє I/Q РѕС‚ РїСЂРёС‘РјРЅРёРєР°, РїСЂРѕС‚РѕРєРѕР» РЅРµ РјРµРЅСЏР»СЃСЏ */); //РїРѕРґСЃС‡РµС‚ CRC
+                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
                 if(crc == crc_rx)
                     PackBuffer(gCANBuffer, (uint16_t *)&(AllRxDataRAW.Rx_L[3]), 64);
                 else
-                    GPIO_writePin(led4, 1);
+                {
+                    GPIO_writePin(led3, 1);
+                    if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+                }
 
                 //AllData[bFreq].TXSectorCondition[3] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
 
-             //4 приемник
+             //4 РїСЂРёРµРјРЅРёРє
             success = CAN_GetRxdataRAW(4, 1); //RX4 TX1
             if(success)
             {
-              crc = CRC16(gCANBuffer, sizeof(struct _16_sector_data)*2); //подсчет CRC
-              crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+              crc = CRC16(gCANBuffer, 128 /* СЃР»РѕРІ: Р±Р»РѕРє I/Q РѕС‚ РїСЂРёС‘РјРЅРёРєР°, РїСЂРѕС‚РѕРєРѕР» РЅРµ РјРµРЅСЏР»СЃСЏ */); //РїРѕРґСЃС‡РµС‚ CRC
+              crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
               if(crc == crc_rx)
                   PackBuffer(gCANBuffer, (uint16_t *)&(AllRxDataRAW.Rx_R[0]), 64);
               else
-                  GPIO_writePin(led4, 1);
+              {
+                  GPIO_writePin(led3, 1);
+                  if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+              }
 
               //AllData[bFreq].TXSectorCondition[4] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
             success = CAN_GetRxdataRAW(4, 2); //RX4 TX2
             if(success)
             {
-                crc = CRC16(gCANBuffer, sizeof(struct _16_sector_data)*2); //подсчет CRC
-                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+                crc = CRC16(gCANBuffer, 128 /* СЃР»РѕРІ: Р±Р»РѕРє I/Q РѕС‚ РїСЂРёС‘РјРЅРёРєР°, РїСЂРѕС‚РѕРєРѕР» РЅРµ РјРµРЅСЏР»СЃСЏ */); //РїРѕРґСЃС‡РµС‚ CRC
+                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
                 if(crc == crc_rx)
                     PackBuffer(gCANBuffer, (uint16_t *)&(AllRxDataRAW.Rx_R[1]), 64);
                 else
-                    GPIO_writePin(led4, 1);
+                {
+                    GPIO_writePin(led3, 1);
+                    if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+                }
 
                 //AllData[bFreq].TXSectorCondition[5] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
             success = CAN_GetRxdataRAW(4, 3); //RX4 TX3
             if(success)
             {
-                crc = CRC16(gCANBuffer, sizeof(struct _16_sector_data)*2); //подсчет CRC
-                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+                crc = CRC16(gCANBuffer, 128 /* СЃР»РѕРІ: Р±Р»РѕРє I/Q РѕС‚ РїСЂРёС‘РјРЅРёРєР°, РїСЂРѕС‚РѕРєРѕР» РЅРµ РјРµРЅСЏР»СЃСЏ */); //РїРѕРґСЃС‡РµС‚ CRC
+                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
                 if(crc == crc_rx)
                     PackBuffer(gCANBuffer, (uint16_t *)&(AllRxDataRAW.Rx_R[2]), 64);
                 else
-                    GPIO_writePin(led4, 1);
+                {
+                    GPIO_writePin(led3, 1);
+                    if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+                }
 
                 //AllData[bFreq].TXSectorCondition[6] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
             success = CAN_GetRxdataRAW(4, 5); //RX4 TX5
             if(success)
             {
-                crc = CRC16(gCANBuffer, sizeof(struct _16_sector_data)*2); //подсчет CRC
-                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //принятое значение CRC
+                crc = CRC16(gCANBuffer, 128 /* СЃР»РѕРІ: Р±Р»РѕРє I/Q РѕС‚ РїСЂРёС‘РјРЅРёРєР°, РїСЂРѕС‚РѕРєРѕР» РЅРµ РјРµРЅСЏР»СЃСЏ */); //РїРѕРґСЃС‡РµС‚ CRC
+                crc_rx = (gCANBuffer[233]&0x00FF)|((gCANBuffer[234]&0x00ff)<<8)&0xFF00; //РїСЂРёРЅСЏС‚РѕРµ Р·РЅР°С‡РµРЅРёРµ CRC
                 if(crc == crc_rx)
                     PackBuffer(gCANBuffer, (uint16_t *)&(AllRxDataRAW.Rx_R[3]), 64);
                 else
-                    GPIO_writePin(led4, 1);
+                {
+                    GPIO_writePin(led3, 1);
+                    if((gCANDiag&0x0F00)<0x0F00) gCANDiag+=0x0100;
+                }
 
                 //AllData[bFreq].TXSectorCondition[7] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
+          }
+          //FLOATING: РёРЅРєР»РёРЅРѕРјРµС‚СЂ РІРїРёСЃС‹РІР°РµС‚ СѓРіР»С‹, РєРѕС‚РѕСЂС‹Рµ РѕРЅ Р¶Рµ СЂР°СЃСЃС‹Р»Р°Р» РІ broadcast
+          {
+              for(uint16_t j=0;j<4;j++)
+              {
+                  memcpy(AllRxDataRAW.Rx_L[j].angle_deg_x10, gAngleLog[DirRx_TxMap[0][j]], sizeof(uint16_t)*16);
+                  memcpy(AllRxDataRAW.Rx_R[j].angle_deg_x10, gAngleLog[DirRx_TxMap[1][j]], sizeof(uint16_t)*16);
+              }
           }
       }
 #else
@@ -680,7 +619,10 @@ void WorkCyclogram()
               AllData[bFreq].INC.Azm = angle_azm_deg;
               AllData[bFreq].INC.Zen = angle_zen_deg;
               AllData[bFreq].dds_freq = wc.currFreq;
-              AllData[bFreq].Wg = -fWgAtStart;
+              for(uint16_t i=0;i<24;i++)
+                  AllData[bFreq].Wg_burst[i] = (uint16_t)gWgLog[2*i] | ((uint16_t)gWgLog[2*i+1]<<8);
+              AllData[bFreq].reserved_tail = gCANDiag;
+              gCANDiag = 0; // per-cycle: reset after packing
 
               AllData[bFreq].ATT_dB_geo_signal_smt[0] = 10.0;
               AllData[bFreq].ATT_dB_geo_signal_smt[1] = 20.0;
@@ -713,7 +655,10 @@ void WorkCyclogram()
       AllData[bFreq].INC.Azm = angle_azm_deg;
       AllData[bFreq].INC.Zen = angle_zen_deg;
       AllData[bFreq].dds_freq = wc.currFreq;
-      AllData[bFreq].Wg = fWgAtStart; //-
+      for(uint16_t i=0;i<24;i++)
+          AllData[bFreq].Wg_burst[i] = (uint16_t)gWgLog[2*i] | ((uint16_t)gWgLog[2*i+1]<<8);
+              AllData[bFreq].reserved_tail = gCANDiag;
+              gCANDiag = 0; // per-cycle: reset after packing
 
       //condition = GetTXCondition(&AllData[bFreq], &Metro, bFreq);
       //AllData[bFreq].R_zz.condition = condition; //27.07.26
@@ -737,11 +682,11 @@ void WorkCyclogram()
            wc.currSubState = DMCSS_DONE;
            GPIO_writePin(led2, 0);
       }
-      else if(gWorkType == TYPE_LWD_4TX)//в этом режиме 2 цикла на 2 частотах всегда
+      else if(gWorkType == TYPE_LWD_4TX)//РІ СЌС‚РѕРј СЂРµР¶РёРјРµ 2 С†РёРєР»Р° РЅР° 2 С‡Р°СЃС‚РѕС‚Р°С… РІСЃРµРіРґР°
       {
-          if(bFreq == 0) //будем делать еще 1 цикл на 2 частоте
+          if(bFreq == 0) //Р±СѓРґРµРј РґРµР»Р°С‚СЊ РµС‰Рµ 1 С†РёРєР» РЅР° 2 С‡Р°СЃС‚РѕС‚Рµ
               wc.currSubState = DMCSS_Perform2ndCycle;
-          else //2 цикла завершено
+          else //2 С†РёРєР»Р° Р·Р°РІРµСЂС€РµРЅРѕ
           {
               transform_data(&AllData[0], &GPData);
               GPData.frame = frame;
@@ -752,41 +697,38 @@ void WorkCyclogram()
       }
       else
       {
-          // пока не поддерживаемый тип
+          // РїРѕРєР° РЅРµ РїРѕРґРґРµСЂР¶РёРІР°РµРјС‹Р№ С‚РёРї
       }
   }
   else if(wc.currSubState==DMCSS_Perform2ndCycle)
   {
-      if(wc.wasADCInt==true)
+      uint16_t dQuanta = wc.schedQuanta - wc.lastSchedQuanta;
+      if(dQuanta)
       {
-          wc.wasADCInt = false;
-          //задержка между частотами при LWD 4 TX
+          wc.lastSchedQuanta += dQuanta;
+          //Р·Р°РґРµСЂР¶РєР° РјРµР¶РґСѓ С‡Р°СЃС‚РѕС‚Р°РјРё РїСЂРё LWD 4 TX
           if(wc.delay2ndCycle > 0)
           {
-              wc.delay2ndCycle--;
+              wc.delay2ndCycle = (wc.delay2ndCycle > dQuanta) ? (wc.delay2ndCycle - dQuanta) : 0;
           }
           else
           {
-              //в режиме простого индукционника начинаем еще 1 цикл измерений на 2 частоте
+              //РІ СЂРµР¶РёРјРµ РїСЂРѕСЃС‚РѕРіРѕ РёРЅРґСѓРєС†РёРѕРЅРЅРёРєР° РЅР°С‡РёРЅР°РµРј РµС‰Рµ 1 С†РёРєР» РёР·РјРµСЂРµРЅРёР№ РЅР° 2 С‡Р°СЃС‚РѕС‚Рµ
               wc.inclinoSector = 0;
               wc.sectorCounter = 0;
-              wc.turnsCount = 0;
-              wc.turnCounter = 0;
-              wc.indexTxByTurn = 0; // для молчащих передатчиков это не важно
-              wc.currTx = 0; // начинаем всегда с молчащих передатчиков
+              wc.indexTxByTurn = 0; // РґР»СЏ РјРѕР»С‡Р°С‰РёС… РїРµСЂРµРґР°С‚С‡РёРєРѕРІ СЌС‚Рѕ РЅРµ РІР°Р¶РЅРѕ
+              wc.currTx = 0; // РЅР°С‡РёРЅР°РµРј РІСЃРµРіРґР° СЃ РјРѕР»С‡Р°С‰РёС… РїРµСЂРµРґР°С‚С‡РёРєРѕРІ
               wc.timeUnitCounter = 0;
               wc.prepareDataTimeMcsCounter = 0;
-              wc.waitNextSector = false;
-              wc.wasNewSectorInt = false;
-              wc.wasADCInt = false;
+              wc.lastSchedQuanta = wc.schedQuanta;
               wc.bFinishFlag = false;
               wc.bTxActive = false;
               wc.currFreq = Metro.F[1];
               bFreq = 1;
-              wc.allTimeUnits = wc.TxWorkTime[wc.currTx]+TX_ADD_TIME;
-              wc.cycleStartTime_ms = GetNow(); // здесь начали считать время цикла;
+              wc.allTimeUnits = TX_SLOT_QUANTA;
+              wc.cycleStartTime_ms = GetNow(); // Р·РґРµСЃСЊ РЅР°С‡Р°Р»Рё СЃС‡РёС‚Р°С‚СЊ РІСЂРµРјСЏ С†РёРєР»Р°;
 #ifndef EMUL
-              CAN_Send_Broadcast(); //0-й молчащий передатчик
+              CAN_Send_Broadcast(); //0-Р№ РјРѕР»С‡Р°С‰РёР№ РїРµСЂРµРґР°С‚С‡РёРє
 #endif
               wc.bTxActive = true;
               wc.currSubState = DMCSS_SilentTxState;
@@ -795,11 +737,6 @@ void WorkCyclogram()
   }
   else
   {
-      // Ничего не делаем
+      // РќРёС‡РµРіРѕ РЅРµ РґРµР»Р°РµРј
   }
 }
-
-
-
-
-

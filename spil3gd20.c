@@ -1,7 +1,7 @@
 /*
  * spil3gd20.c
- * Версия для driverlib
- *  Created on: 19 мая 2022 г.
+ * Р’РµСЂСЃРёСЏ РґР»СЏ driverlib
+ *  Created on: 19 РјР°СЏ 2022 Рі.
  *      Author: 1
  */
 
@@ -51,7 +51,7 @@ void L3GD20_ReadXYZ(int *W)
     uint16_t cmd = 0;
     volatile uint16_t data = 0;
     int w_val;
-    cmd = (uint16_t)(0x00E8 << 8); //RW=1; MS=1 адрес начала чтения 0x28
+    cmd = (uint16_t)(0x00E8 << 8); //RW=1; MS=1 Р°РґСЂРµСЃ РЅР°С‡Р°Р»Р° С‡С‚РµРЅРёСЏ 0x28
     GPIO_writePin(Gyro_CS, 0);
         SPI_writeDataBlockingNonFIFO(SPIA_BASE, cmd);
         data = SPI_readDataBlockingNonFIFO(SPIA_BASE);

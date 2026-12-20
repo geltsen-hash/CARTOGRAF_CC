@@ -11,6 +11,34 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#define MAX_CYCLE_TIME_MS 1600
+#define N_DIR_TX    5 // все 5 передатчиков излучают в каждой серии
+#define TX_SLOT_QUANTA 5 /* TX slot: 5 quanta x 1.25 ms = 6.25 ms */ // длительность излучения одного Tx, таймерных единиц (1 ед.=1 мс)
+#define CYCLE_OVERHEAD_QUANTA 320
+#define MIN_SECTOR_GAP_QUANTA 0
+#define MAX_SECTOR_MEASUREMENTS 48
+#define CYCLE_ACTIVE_QUANTA (MAX_CYCLE_TIME_MS - CYCLE_OVERHEAD_QUANTA)
+
+#if TX_SLOT_QUANTA == 0 || N_DIR_TX == 0
+#error Invalid transmitter slot configuration
+#elif CYCLE_OVERHEAD_QUANTA + TX_SLOT_QUANTA >= MAX_CYCLE_TIME_MS
+#error Cyclogram has no active measurement budget
+#elif (CYCLE_ACTIVE_QUANTA - TX_SLOT_QUANTA) / (N_DIR_TX * TX_SLOT_QUANTA + MIN_SECTOR_GAP_QUANTA) < 16
+#error Cyclogram cannot fit 16 sector measurements
+#endif
+
+#ifdef __cplusplus
+constexpr
+#endif
+static inline uint16_t GetMaxSectorMeasurements(uint16_t active_quanta, uint16_t min_gap_quanta)
+{
+    uint32_t period = (uint32_t)N_DIR_TX * TX_SLOT_QUANTA + min_gap_quanta;
+    uint16_t maximum = active_quanta > TX_SLOT_QUANTA ? (uint16_t)((active_quanta - TX_SLOT_QUANTA) / period) : 0;
+    return maximum > MAX_SECTOR_MEASUREMENTS ? MAX_SECTOR_MEASUREMENTS : maximum;
+}
+
+#ifndef CYCLOGRAM_TIMING_ONLY
+
 typedef enum
 {
     STATE_IDLE,
@@ -37,36 +65,49 @@ typedef enum TFREQ_MODE
 } FMode;
 
 #define SECTORS_COUNT 16
-#define MAX_CYCLE_TIME_MS 1600
 #define RX_PREPARETIME_US 6000
 
-struct TURN_PRESETS
-{
-    uint32_t Tx_undirect[6];
-    uint32_t Tx_by_turn[3][5][6];
-    uint32_t tx_work_time_units[7];
-};
+//================== Взаимное расположение (ось z - ось прибора, точка отсчета z=0) ==================
+// Каноническое описание: <корень репозитория>/геометрия картографа.txt
+//  Rzx1(-1.440) Tzz3(-1.200) Tzz1(-0.480) Tzz5(+0.180) Tzz2(+0.840) Tzz4(+1.560) Rzx2(+1.800)
+//  Rzz1(-0.120) / Rzz2(+0.120) - ненаправленные приемники zz-компоненты (CAN rx1 / rx2)
+//  Tzz1..Tzz5 - осевые диполи (момент вдоль z), возможен наклон - паразитная x-составляющая.
+//  Rzx1/Rzx2 - наклонные антенны, момент в плоскости XZ, угол наклона неизвестен
+//  (находится калибровкой над металлической поверхностью, 5 высот).
+//  Кто на кого работает:
+//   Rzx1 <- Tzz1, Tzz2, Tzz4, Tzz5   (Tzz3 слишком близко: 0.240 м)
+//   Rzx2 <- Tzz1, Tzz2, Tzz3, Tzz5   (Tzz4 слишком близко: 0.240 м)
+//   Rzz  <- Tzz1, Tzz2, Tzz3, Tzz4   (Tzz5 не участвует: 0.06 м до Rzz2)
+// Слоты 0..3 в direct_RX / RAW_DATA.R_zx[] заполняются по DirRx_TxMap (cyclogram.c).
+// undirect_RX: Rzz1[0..3]/Rzz2[0..3] - комплексные замеры по Tzz1..Tzz4 (один сектор).
+// Геосигнал S = conj((Vzz - Vzx)/(Vzz + Vzx)); прибор симметричен для направленных измерений.
+// --- Расстояния Tx -> Rx по оси z, м (модуль разности координат) ---
+//        Tzz1(-0.480)  Tzz2(+0.840)  Tzz3(-1.200)  Tzz4(+1.560)  Tzz5(+0.180)
+// Rzx1:    0.960         2.280         0.240!        3.000         1.620
+// Rzx2:    2.280         0.960         3.000         0.240!        1.620
+// Rzz1:    0.360         0.960         1.080         1.680         0.300!
+// Rzz2:    0.600         0.720         1.320         1.440         0.060!
+//  (!) - пара исключена из измерений
+// TURN_PRESETS удалена: расписание по оборотам и индивидуальные времена TX
+// относятся к старому алгоритму; порядок рассылок зафиксирован (все 5 TX в серии).
 
+#ifdef OLD_ALGORITHM
 struct SET_OF_PRESETS
 {
     uint16_t Signature; // 0x5AA5
-    uint16_t TBTIndex;
-    uint16_t MinRotSpeed;
     uint16_t DebugSession;
     uint64_t DateTime;
+    // TBTIndex и MinRotSpeed удалены: MinRotSpeed переехал в METROLOGY_CARTOGRAPH
 };
+#endif
 
 struct TOneWorkCycle
 {
-    uint32_t TxByTurn[3][5][6];
-    uint32_t Tx_undirect[6];
-    uint32_t TxWorkTime[7];
+    uint32_t Tx_undirect[6]; // порядок рассылок только для TYPE_LWD_4TX
 
     bool isDirectCycle;
     uint16_t currFreq;
     uint16_t inclinoSector;
-    uint16_t turnsCount;
-    uint16_t turnCounter;
     uint16_t indexTxByTurn;
     uint16_t sectorCounter;
     volatile uint16_t timeUnitCounter;
@@ -76,14 +117,15 @@ struct TOneWorkCycle
     uint16_t prepareDataTimeMcsCounter;
     bool bTxActive;
     bool bFinishFlag;
+    uint16_t burstCounter; //FLOATING: номер текущей серии T1..T5 внутри кванта
 
-    volatile bool waitNextSector;
-    volatile bool wasNewSectorInt;
-    volatile bool wasADCInt;
+    volatile uint16_t schedQuanta;   /* sensor ISR quantum counter, 1 tick = 1.25 ms */
+    uint16_t lastSchedQuanta;        /* last value consumed by WorkCyclogram */
 
     EDMCSubStates currSubState;
     FMode freqMode;
     uint16_t delay2ndCycle;
+    uint32_t rxPrepT0; // TIMER_US timestamp at DMCSS_PreparingData entry
 };
 
 enum
@@ -93,5 +135,7 @@ enum
     CAN_ERROR_RX_DATA_TIMEOUT,
     CAN_ERROR_CRC
 };
+
+#endif
 
 #endif /* CYCLOGRAM_TYPES_H_ */

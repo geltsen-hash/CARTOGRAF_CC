@@ -1,12 +1,12 @@
 /*
  * inc_flash.c
  *
- *  Created on: 20 июн. 2018 г.
+ *  Created on: 20 РёСЋРЅ. 2018 Рі.
  *      Author: 1
  */
 
 //-------------------------------------------------------------------------------------------------------
-// ОТКЛЮЧИТЬ СТИРАНИЕ СЕКТОРОВ W/X/Y В свойствах проекта Properties->Debug->Flash settings->Erase settings
+// РћРўРљР›Р®Р§РРўР¬ РЎРўРР РђРќРР• РЎР•РљРўРћР РћР’ W/X/Y Р’ СЃРІРѕР№СЃС‚РІР°С… РїСЂРѕРµРєС‚Р° Properties->Debug->Flash settings->Erase settings
 //-------------------------------------------------------------------------------------------------------
 
 #include "_globals.h"
@@ -35,14 +35,14 @@ bool bFlashError = false;
 //------------------------------------------------------------------------------------
 
 #pragma CODE_SECTION(FLASH_ReadSet, ramFuncSection);
-void FLASH_ReadSet(struct INC_SET *pSet) //чтение
+void FLASH_ReadSet(struct INC_SET *pSet) //С‡С‚РµРЅРёРµ
 {
     volatile int size = sizeof(struct INC_SET);
     memcpy(Settings, (uint16_t*)BOne_SectorX_start, size);
 }
 //------------------------------------------------------------------------------------
 #pragma CODE_SECTION(FLASH_ReadCal, ramFuncSection);
-void FLASH_ReadCal(struct Cal *pG, struct Cal *pM, struct Cal *pW) //чтение
+void FLASH_ReadCal(struct Cal *pG, struct Cal *pM, struct Cal *pW) //С‡С‚РµРЅРёРµ
 {
     volatile int size = sizeof(struct Cal);
     memcpy(pG, (uint16_t*)BOne_SectorW_start, size);
@@ -56,10 +56,11 @@ void FLASH_ReadMetrology(struct METROLOGY_CARTOGRAPH *pMetro)
     volatile int size = sizeof(struct METROLOGY_CARTOGRAPH);
     memcpy(pMetro, (uint16_t*)BOne_SectorX_start, size);
     gWorkType = GetWorkType(Metro.signature);
+    ApplyMetrologyRotation();
 }
 //------------------------------------------------------------------------------------
 #pragma CODE_SECTION(FLASH_WriteCal, ramFuncSection);
-void FLASH_WriteCal(struct Cal *pG, struct Cal *pM, struct Cal *pW) //стирает сектор W и записывает данные калибровки
+void FLASH_WriteCal(struct Cal *pG, struct Cal *pM, struct Cal *pW) //СЃС‚РёСЂР°РµС‚ СЃРµРєС‚РѕСЂ W Рё Р·Р°РїРёСЃС‹РІР°РµС‚ РґР°РЅРЅС‹Рµ РєР°Р»РёР±СЂРѕРІРєРё
 {
   volatile uint32 u32Index = 0;
   volatile Fapi_StatusType oReturnCheck;
@@ -73,7 +74,7 @@ void FLASH_WriteCal(struct Cal *pG, struct Cal *pM, struct Cal *pW) //стирает се
   volatile unsigned int size = sizeof(struct Cal);
   for(int i=0;i<(WORDS_IN_FLASH_BUFFER+1);i++)  // 0xFFFF
   {Buffer[i] = 0xFFFF;}
-     //3 структуры последовательно одна за другой
+     //3 СЃС‚СЂСѓРєС‚СѓСЂС‹ РїРѕСЃР»РµРґРѕРІР°С‚РµР»СЊРЅРѕ РѕРґРЅР° Р·Р° РґСЂСѓРіРѕР№
      memcpy(Buffer, pG, size);
      memcpy(Buffer + size, pM, size);
      memcpy(Buffer + 2*size, pW, size);
@@ -81,15 +82,15 @@ void FLASH_WriteCal(struct Cal *pG, struct Cal *pM, struct Cal *pW) //стирает се
      EALLOW;
 
      PUMPREQUEST = 0x5A5A0001; // Give pump ownership to FMC1
-     oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, CPUCLK_FREQUENCY); //100 МГц
+     oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, CPUCLK_FREQUENCY); //100 РњР“С†
      if(oReturnCheck != Fapi_Status_Success)
      {
          Example_Error(oReturnCheck);
          //return;
      }
-     oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //банк 1
-         //стираем сектор W                                                             //0xE8000
-         oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorW_start); //банк1 сектор W
+     oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //Р±Р°РЅРє 1
+         //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ W                                                             //0xE8000
+         oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorW_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ W
          while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
 
          oReturnCheck = Fapi_doBlankCheck((uint32 *)BOne_SectorW_start,// Verify that SectorW is erased.  The Erase step itself does a
@@ -130,7 +131,7 @@ void FLASH_WriteCal(struct Cal *pG, struct Cal *pM, struct Cal *pW) //стирает се
 }
 //------------------------------------------------------------------------------------
 /*#pragma CODE_SECTION(FLASH_WriteSet, ramFuncSection);
-void FLASH_WriteSet(struct Set *pSet) //стирает сектор X и записывает данные калибровки
+void FLASH_WriteSet(struct Set *pSet) //СЃС‚РёСЂР°РµС‚ СЃРµРєС‚РѕСЂ X Рё Р·Р°РїРёСЃС‹РІР°РµС‚ РґР°РЅРЅС‹Рµ РєР°Р»РёР±СЂРѕРІРєРё
 {
   volatile uint32 u32Index = 0;
   volatile Fapi_StatusType oReturnCheck;
@@ -146,15 +147,15 @@ void FLASH_WriteSet(struct Set *pSet) //стирает сектор X и записывает данные кал
   EALLOW;
 
      PUMPREQUEST = 0x5A5A0001; // Give pump ownership to FMC1
-     oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, CPUCLK_FREQUENCY); //100 МГц
+     oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, CPUCLK_FREQUENCY); //100 РњР“С†
      if(oReturnCheck != Fapi_Status_Success)
      {
          Example_Error(oReturnCheck);
          return;
      }
-     oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //банк 1
-         //стираем сектор X                                                             //0xF0000
-         oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorX_start); //банк1 сектор X
+     oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //Р±Р°РЅРє 1
+         //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ X                                                             //0xF0000
+         oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorX_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ X
          while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
 
          oReturnCheck = Fapi_doBlankCheck((uint32 *)BOne_SectorX_start,// Verify that SectorX is erased.  The Erase step itself does a
@@ -190,6 +191,7 @@ void FLASH_WriteSet(struct Set *pSet) //стирает сектор X и записывает данные кал
    EDIS;
 }*/
 //------------------------------------------------------------------------------------
+#ifdef OLD_ALGORITHM
 #pragma CODE_SECTION(FLASH_ReadSetOfPresets, ramFuncSection);
 void FLASH_ReadSetOfPresets(struct SET_OF_PRESETS *pSetOfPresets)
 {
@@ -204,11 +206,15 @@ void FLASH_ReadSetOfPresets(struct SET_OF_PRESETS *pSetOfPresets)
             break;
         }
     }
+#ifdef EMU_ROTATION_PROFILE
+    gEmulRotateMode = 1; // TEMP hardcode: emulate rotation always on
+#else
     gEmulRotateSpeed = (SetOfPresets.DebugSession >> 8)&0xFF;
+#endif
 }
 //------------------------------------------------------------------------------------
 #pragma CODE_SECTION(FLASH_WriteSetOfPresets, ramFuncSection);
-void FLASH_WriteSetOfPresets(struct SET_OF_PRESETS *pSetOfPresets) //в сектор Y
+void FLASH_WriteSetOfPresets(struct SET_OF_PRESETS *pSetOfPresets) //РІ СЃРµРєС‚РѕСЂ Y
 {
   volatile uint32 u32Index = 0;
   volatile Fapi_StatusType oReturnCheck;
@@ -230,40 +236,40 @@ void FLASH_WriteSetOfPresets(struct SET_OF_PRESETS *pSetOfPresets) //в сектор Y
   EALLOW;
 
      PUMPREQUEST = 0x5A5A0001; // Give pump ownership to FMC1
-     oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, CPUCLK_FREQUENCY); //100 МГц
+     oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, CPUCLK_FREQUENCY); //100 РњР“С†
      if(oReturnCheck != Fapi_Status_Success)
      {
          Example_Error(oReturnCheck);
          //return;
      }
-     oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //банк 1
+     oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //Р±Р°РЅРє 1
 
      //uint16_t maxindex = Bzero_16KSector_u32length/size;
-     volatile uint32_t maxindex = (BOne_SectorY_End - BOne_SectorY_start) / size; //сколько структур влезет в страницу
+     volatile uint32_t maxindex = (BOne_SectorY_End - BOne_SectorY_start) / size; //СЃРєРѕР»СЊРєРѕ СЃС‚СЂСѓРєС‚СѓСЂ РІР»РµР·РµС‚ РІ СЃС‚СЂР°РЅРёС†Сѓ
 
-     for(uint32_t i=0; i<maxindex*size;i+=size) //ищем куда будем писать
+     for(uint32_t i=0; i<maxindex*size;i+=size) //РёС‰РµРј РєСѓРґР° Р±СѓРґРµРј РїРёСЃР°С‚СЊ
      {
-         if(i>=((maxindex-1)*size)) //дошли до конца страницы, стираем все и пишем сначала
+         if(i>=((maxindex-1)*size)) //РґРѕС€Р»Рё РґРѕ РєРѕРЅС†Р° СЃС‚СЂР°РЅРёС†С‹, СЃС‚РёСЂР°РµРј РІСЃРµ Рё РїРёС€РµРј СЃРЅР°С‡Р°Р»Р°
          {
-            //стираем сектор Y
-            ptr = (uint16_t*)BOne_SectorY_start; //пишем с начала сектора стерев его
-            oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorY_start); //банк1 сектор Y
+            //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ Y
+            ptr = (uint16_t*)BOne_SectorY_start; //РїРёС€РµРј СЃ РЅР°С‡Р°Р»Р° СЃРµРєС‚РѕСЂР° СЃС‚РµСЂРµРІ РµРіРѕ
+            oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorY_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ Y
             while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
             break;
          }
 
-         if(ptr[i] != 0x5AA5)//занят ли данный индекс
+         if(ptr[i] != 0x5AA5)//Р·Р°РЅСЏС‚ Р»Рё РґР°РЅРЅС‹Р№ РёРЅРґРµРєСЃ
          {
              if(ptr[i]==0xFFFF && ptr[i+1]==0xFFFF && ptr[i+2]==0xFFFF && ptr[i+3]==0xFFFF &&
-                     ptr[i+4]==0xFFFF && ptr[i+5]==0xFFFF && ptr[i+6]==0xFFFF && ptr[i+7]==0xFFFF) //убеждаемся что место под 8 слов не занято
+                     ptr[i+4]==0xFFFF && ptr[i+5]==0xFFFF && ptr[i+6]==0xFFFF && ptr[i+7]==0xFFFF) //СѓР±РµР¶РґР°РµРјСЃСЏ С‡С‚Рѕ РјРµСЃС‚Рѕ РїРѕРґ 8 СЃР»РѕРІ РЅРµ Р·Р°РЅСЏС‚Рѕ
              {
                  ptr = ptr+i;
              }
              else
              {
-                 //стираем сектор Y
-                 ptr = (uint16_t*)BOne_SectorY_start; //пишем с начала сектора стерев его
-                 oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorY_start); //банк1 сектор Y
+                 //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ Y
+                 ptr = (uint16_t*)BOne_SectorY_start; //РїРёС€РµРј СЃ РЅР°С‡Р°Р»Р° СЃРµРєС‚РѕСЂР° СЃС‚РµСЂРµРІ РµРіРѕ
+                 oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorY_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ Y
                  while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
              }
              break;
@@ -289,8 +295,9 @@ void FLASH_WriteSetOfPresets(struct SET_OF_PRESETS *pSetOfPresets) //в сектор Y
   CPUTimer_enableInterrupt(TIMER0_1MS_BASE);
 }
 //------------------------------------------------------------------------------------
+#endif
 #pragma CODE_SECTION(FLASH_WriteMetrology, ramFuncSection);
-void FLASH_WriteMetrology(struct METROLOGY_CARTOGRAPH *pMetro) //в сектор X
+void FLASH_WriteMetrology(struct METROLOGY_CARTOGRAPH *pMetro) //РІ СЃРµРєС‚РѕСЂ X
 {
   volatile uint32 u32Index = 0;
   volatile Fapi_StatusType oReturnCheck;
@@ -310,15 +317,15 @@ void FLASH_WriteMetrology(struct METROLOGY_CARTOGRAPH *pMetro) //в сектор X
   EALLOW;
 
      PUMPREQUEST = 0x5A5A0001; // Give pump ownership to FMC1
-     oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, CPUCLK_FREQUENCY); //100 МГц
+     oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, CPUCLK_FREQUENCY); //100 РњР“С†
      if(oReturnCheck != Fapi_Status_Success)
      {
          Example_Error(oReturnCheck);
          //return;
      }
-     oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //банк 1
-         //стираем сектор X                                                             //0xF0000
-         oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorX_start); //банк1 сектор X
+     oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //Р±Р°РЅРє 1
+         //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ X                                                             //0xF0000
+         oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorX_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ X
          while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
 
          oReturnCheck = Fapi_doBlankCheck((uint32 *)BOne_SectorX_start,// Verify that SectorX is erased.  The Erase step itself does a
@@ -353,6 +360,7 @@ void FLASH_WriteMetrology(struct METROLOGY_CARTOGRAPH *pMetro) //в сектор X
       PUMPREQUEST = 0x5A5A0000; // Give pump ownership back to FMC0
    EDIS;
 
+   ApplyMetrologyRotation();
    controller_state = STATE_NORMAL;
    EINT;
   CPUTimer_enableInterrupt(TIMER0_1MS_BASE);
@@ -360,7 +368,7 @@ void FLASH_WriteMetrology(struct METROLOGY_CARTOGRAPH *pMetro) //в сектор X
 //------------------------------------------------------------------------------------
 //------------------------------------------------------------------------------------
 #pragma CODE_SECTION(FLASH_Erase,ramFuncSection);
-void FLASH_Erase(uint16_t page) //стирает сектор W/X/Y
+void FLASH_Erase(uint16_t page) //СЃС‚РёСЂР°РµС‚ СЃРµРєС‚РѕСЂ W/X/Y
 {
 
      volatile Fapi_StatusType oReturnCheck;
@@ -375,21 +383,21 @@ void FLASH_Erase(uint16_t page) //стирает сектор W/X/Y
 
          PUMPREQUEST = 0x5A5A0001; // Give pump ownership to FMC1
 
-         oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, 100); //100 МГц
+         oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, 100); //100 РњР“С†
 
          if(oReturnCheck != Fapi_Status_Success)
          {
              Example_Error(oReturnCheck);
          }
 
-         oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //банк 1
+         oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //Р±Р°РЅРє 1
 
          if(oReturnCheck != Fapi_Status_Success)
          {
              Example_Error(oReturnCheck);
          }
-             //стираем сектор W                                                             //0xE8000
-             oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorW_start); //банк1 сектор W
+             //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ W                                                             //0xE8000
+             oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorW_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ W
              while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
 
              oReturnCheck = Fapi_doBlankCheck((uint32 *)BOne_SectorW_start,// Verify that SectorW is erased.  The Erase step itself does a
@@ -410,21 +418,21 @@ void FLASH_Erase(uint16_t page) //стирает сектор W/X/Y
 
         PUMPREQUEST = 0x5A5A0001; // Give pump ownership to FMC1
 
-        oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, 100); //100 МГц
+        oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, 100); //100 РњР“С†
 
         if(oReturnCheck != Fapi_Status_Success)
         {
             Example_Error(oReturnCheck);
         }
 
-        oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //банк 1
+        oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //Р±Р°РЅРє 1
 
         if(oReturnCheck != Fapi_Status_Success)
         {
             Example_Error(oReturnCheck);
         }
-            //стираем сектор X                                                             //0xF0000
-            oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorX_start); //банк1 сектор X
+            //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ X                                                             //0xF0000
+            oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorX_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ X
             while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
 
             oReturnCheck = Fapi_doBlankCheck((uint32 *)BOne_SectorX_start,// Verify that SectorW is erased.  The Erase step itself does a
@@ -446,21 +454,21 @@ void FLASH_Erase(uint16_t page) //стирает сектор W/X/Y
 
          PUMPREQUEST = 0x5A5A0001; // Give pump ownership to FMC1
 
-         oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, 100); //100 МГц
+         oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, 100); //100 РњР“С†
 
          if(oReturnCheck != Fapi_Status_Success)
          {
              Example_Error(oReturnCheck);
          }
 
-         oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //банк 1
+         oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //Р±Р°РЅРє 1
 
          if(oReturnCheck != Fapi_Status_Success)
          {
              Example_Error(oReturnCheck);
          }
-             //стираем сектор Y                                                             //0xF8000
-             oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorY_start); //банк1 сектор Y
+             //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ Y                                                             //0xF8000
+             oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorY_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ Y
              while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
 
              oReturnCheck = Fapi_doBlankCheck((uint32 *)BOne_SectorY_start,// Verify that SectorY is erased.  The Erase step itself does a
@@ -481,21 +489,21 @@ void FLASH_Erase(uint16_t page) //стирает сектор W/X/Y
 
               PUMPREQUEST = 0x5A5A0001; // Give pump ownership to FMC1
 
-              oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, 100); //100 МГц
+              oReturnCheck = Fapi_initializeAPI(F021_CPU0_W1_BASE_ADDRESS, 100); //100 РњР“С†
 
               if(oReturnCheck != Fapi_Status_Success)
               {
                   Example_Error(oReturnCheck);
               }
 
-              oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //банк 1
+              oReturnCheck = Fapi_setActiveFlashBank(Fapi_FlashBank1); //Р±Р°РЅРє 1
 
               if(oReturnCheck != Fapi_Status_Success)
               {
                   Example_Error(oReturnCheck);
               }
-                  //стираем сектор AB
-                  oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorAB_start); //банк1 сектор AB
+                  //СЃС‚РёСЂР°РµРј СЃРµРєС‚РѕСЂ AB
+                  oReturnCheck = Fapi_issueAsyncCommandWithAddress(Fapi_EraseSector, (uint32 *)BOne_SectorAB_start); //Р±Р°РЅРє1 СЃРµРєС‚РѕСЂ AB
                   while(Fapi_checkFsmForReady() != Fapi_Status_FsmReady){}  // Wait until FSM is done with erase sector operation
 
                   oReturnCheck = Fapi_doBlankCheck((uint32 *)BOne_SectorAB_start,// Verify that SectorAB is erased.  The Erase step itself does a
@@ -522,7 +530,7 @@ void FLASH_Erase(uint16_t page) //стирает сектор W/X/Y
 #pragma CODE_SECTION(Example_Error,ramFuncSection);
 void Example_Error(Fapi_StatusType status)
 {
-    bFlashError = true; //ошибка записи
+    bFlashError = true; //РѕС€РёР±РєР° Р·Р°РїРёСЃРё
     //__asm("    ESTOP0"); //  Error code will be in the status parameter
 }
 //------------------------------------------------------------------------------------

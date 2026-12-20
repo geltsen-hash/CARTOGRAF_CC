@@ -45,28 +45,22 @@ struct Inclinometer
     float Aps;
 };
 
+// FLOATING: параметры старого секторного алгоритма удалены
+// (auto_delta, INTERRUPT_BY_ANGLE_PATH, W_MAX, APS_DELTA, K_delta).
+// K_predict задаётся в файле метрологии и используется как есть
+// (автовыбор по APS_DELTA удалён). Размер структуры прежний (48 байт).
 struct INC_SET
 {
     uint32_t MA_WINDOW_SIZE; //32
     uint32_t MLD_WINDOW_SIZE; //32
     uint32_t N; //128
     uint32_t K; //128
-    uint32_t auto_delta; //1
-    uint32_t INTERRUPT_BY_ANGLE_PATH; // 0
     float W_MIN; //3.14
-    float W_MAX; //18.84
     float K_predict; //0.5
-    float APS_DELTA; //PI/360
     float history_angle; //(20*PI)/180
-    float K_delta; //2.5
+    uint32_t reserved[5]; // на месте удалённых auto_delta, INTERRUPT_BY_ANGLE_PATH, W_MAX, APS_DELTA, K_delta
 };
 
-typedef enum
-{
-    APS_IDLE, //не используется
-    APS_READY, //готовность датчика на магнитах
-    APS_WAIT_NEXT_POINT, //ожидание точки
-    APS_COMPLETE //расчет углов завершен
-} apsMeasState;
+// enum apsMeasState удалён вместе с мёртвой APS-машиной старого алгоритма
 
 #endif /* SENSOR_TYPES_H_ */

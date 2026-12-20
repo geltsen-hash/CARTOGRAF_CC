@@ -52,7 +52,7 @@ can1.msgObj1.$name           = "msgObj1";
 can1.msgObj1.msgType         = "CAN_MSG_OBJ_TYPE_TX";
 can1.msgObj1.flags           = ["CAN_MSG_OBJ_TX_INT_ENABLE"];
 can1.msgObj1.msgID           = 256;
-can1.msgObj1.msgLen          = 2;
+can1.msgObj1.msgLen          = 8;
 can1.msgObj2.$name           = "msgObj0";
 can1.msgObj2.msgType         = "CAN_MSG_OBJ_TYPE_TX";
 can1.msgObj2.msgID           = 257;
@@ -77,7 +77,7 @@ cputimer2.timerInt.enableInterrupt = true;
 
 cputimer3.$name          = "TIMER_US";
 cputimer3.cputimerBase   = "CPUTIMER2_BASE";
-cputimer3.timerPrescaler = 100;
+cputimer3.timerPrescaler = 99;
 cputimer3.timerPeriod    = 4294967295;
 
 gpio1.$name             = "led1";

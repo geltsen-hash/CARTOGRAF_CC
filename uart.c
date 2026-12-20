@@ -1,10 +1,10 @@
 /*
  * uart.c
  *
- *  Created on: 16 ��� 2022 �.
+ *  Created on: 16 мая 2022 г.
  *      Author: 1
  *
- *      ��� DriverLib
+ *      для DriverLib
  */
 #include "uart.h"
 #include "string.h"
@@ -52,7 +52,7 @@ void SendDataExt(uint16_t *pData, uint16_t len)
     }
 }
 //------------------------------------------------------------------------------------
-void SendData16Ext(uint16_t *pData, uint16_t n) //�� ������
+void SendData16Ext(uint16_t *pData, uint16_t n) //по словам
 {
     uint16_t i = 0;
     while(n > i)
@@ -62,7 +62,7 @@ void SendData16Ext(uint16_t *pData, uint16_t n) //�� ������
     }
 }
 //------------------------------------------------------------------------------------
-//--------------����� BLUETOOTH-------------------------------------------------------
+//--------------ПРИЕМ BLUETOOTH-------------------------------------------------------
 uint16_t RxBufferBT[256] = {0,};
 __interrupt void INT_UartBT_RX_ISR(void) //SCI A
 {
@@ -79,7 +79,7 @@ __interrupt void INT_UartBT_RX_ISR(void) //SCI A
    }
    pktTimeBT = GetNow();
 
-   if(UartCmd.ready == false) //�������� ����� �������
+   if(UartCmd.ready == false) // ТРЕБУЕТСЯ КОММЕНТАРИЙ: �������� ����� �������
    {
        while(SCI_getRxFIFOStatus(UartBT_BASE) != 0)
        {
@@ -108,7 +108,7 @@ __interrupt void INT_UartBT_RX_ISR(void) //SCI A
            memset(RxBufferBT, 0x00, sizeof(RxBufferBT));
        }
    }
-   else //���� ������� ��� �� ������������ - ������ �� ������
+   else // ТРЕБУЕТСЯ КОММЕНТАРИЙ: ���� ������� ��� �� ������������ - ������ �� ������
    {
         while(SCI_getRxFIFOStatus(UartBT_BASE) != 0)
         {
@@ -130,7 +130,7 @@ __interrupt void INT_UartExt_TX_ISR(void)
 
 }
 //------------------------------------------------------------------------------------
-//--------------����� ������� �������-------------------------------------------------
+//--------------ПРИЕМ ВНЕШНЕЙ КОМАНДЫ-------------------------------------------------
 uint16_t RxBufferExt[UART_BUF_SIZE] = {0,};
 __interrupt void INT_UartExt_RX_ISR(void) //SCI C
 {
@@ -146,9 +146,9 @@ volatile uint16_t dummy=0;
         len = 0;
     }
 
-    gPktTimeEXT = GetNow(); //��������� ����� ������� ���������� �����
+    gPktTimeEXT = GetNow(); // ТРЕБУЕТСЯ КОММЕНТАРИЙ: ��������� ����� ������� ���������� �����
 
-    if(UartCmdExt.ready == false) //������� ��� �� ������� - ��������
+    if(UartCmdExt.ready == false) // ТРЕБУЕТСЯ КОММЕНТАРИЙ: ������� ��� �� ������� - ��������
     {
         while(SCI_getRxFIFOStatus(UartExt_BASE) != 0)
         {
@@ -196,7 +196,7 @@ volatile uint16_t dummy=0;
            idx++;
         }
     }
-    else //������� ��� ������� �� ��� �� ������������ - ������ FIFO �� ������ �� ������
+    else // ТРЕБУЕТСЯ КОММЕНТАРИЙ: ������� ��� ������� �� ��� �� ������������ - ������ FIFO �� ������ �� ������
     {
         while(SCI_getRxFIFOStatus(UartExt_BASE) != 0)
         {

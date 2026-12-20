@@ -1,7 +1,7 @@
 /*
  * math_angles.h
  *
- *  Created on: 1 èþí. 2022 ã.
+ *  Created on: 1 Ð¸ÑŽÐ½. 2022 Ð³.
  *      Author: 1
  */
 

@@ -1,7 +1,7 @@
 /*
  * spiADXL355.h
  *
- *  Created on: 28 февр. 2024 г.
+ *  Created on: 28 С„РµРІСЂ. 2024 Рі.
  *      Author: user
  */
 

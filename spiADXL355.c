@@ -1,7 +1,7 @@
 /*
  * spiADXL355.c
  *
- *  Created on: 28 февр. 2024 г.
+ *  Created on: 28 С„РµРІСЂ. 2024 Рі.
  *      Author: user
  */
 
@@ -15,7 +15,7 @@
 void ADXL355_Init(void)
 {
     if(ADXL355_ReadReg(ADXL355_DEVID_AD) != 0xAD)
-        return; //отказ
+        return; //РѕС‚РєР°Р·
 
     ADXL355_WriteReg(ADXL355_RANGE, ADXL355_RANGE_2G);
     ADXL355_WriteReg(ADXL355_POWER_CTL, ADXL355_MEASURE_MODE);
@@ -24,7 +24,7 @@ void ADXL355_Init(void)
 void ADXL355_ReadXYZ(int32_t* Gdata)
 {
 int32_t buffer[9] = {0,};
-uint16_t cmd = ((ADXL355_XDATA3<<1)|0x01)<<8; //начало = xdata3
+uint16_t cmd = ((ADXL355_XDATA3<<1)|0x01)<<8; //РЅР°С‡Р°Р»Рѕ = xdata3
 volatile int32_t x=0, y=0, z=0;
 volatile uint16_t dummy;
   x = 0;

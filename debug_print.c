@@ -1,7 +1,7 @@
 /*
  * debug_print.c
  *
- *  Created on: 19 ����. 2024 �.
+ *  Created on: 19 февр. 2024 г.
  *      Author: user
  */
 
@@ -16,20 +16,14 @@
 
 extern char str[128];
 extern uartPrintMode uPm;
-extern uint16_t aps_idx;
-extern apsMeasState apsMMode;
-extern uint16_t aps_idx;
 
 extern struct TUartCMD UartCmd;
 extern float slo_modul_g, slo_modul_m, slo_modul_w, rot;
 extern int N, K;
-extern float aps_point, G_M_angle, MA_delay;
 
-extern boolean bAPS2MTF_C; //������ � CAN MTF_C ������ AZM
+extern boolean bAPS2MTF_C; //выдача в CAN MTF_C вместо AZM
 extern boolean continue_aps;
 
-extern float aps_arr[17];
-extern float aps_m_arr[17];
 
 extern struct Vec GBuff, MBuff, WBuff;
 //-----------------------------------------------------------------------------
@@ -38,17 +32,11 @@ void ParseDebugCmd(void)
     if(UartCmd.ready == true)
     {
         //SendString(UartCmd.buf);
-        if(UartCmd.len == 3) // 1-��������� ������ ������� �������: [char][\r][\n]
+        if(UartCmd.len == 3) // 1-буквенные старые команды формата: [char][\r][\n]
         {
               if(UartCmd.buf[0] == 'D')
               {
                   uPm = PRINT_GMW;
-              }
-              else if(UartCmd.buf[0] == 'A')
-              {
-                  uPm = PRINT_APS;
-                  aps_idx = 0;
-                  apsMMode = APS_IDLE;/////
               }
               else if(UartCmd.buf[0] == 'R')
               {
@@ -65,15 +53,6 @@ void ParseDebugCmd(void)
                  uPm = STOP;
               }
         }
-        else if(UartCmd.len == 5)// RST - �����
-        {
-            if(UartCmd.buf[0] == 'R' && UartCmd.buf[1] == 'S' && UartCmd.buf[2] == 'T')
-            {
-                bAPS2MTF_C = false;
-                aps_idx = 0;
-                apsMMode = APS_COMPLETE;
-            }
-        }
         else if(UartCmd.len > 3)   //AZMMTF DBGPE CALG CALM CALW SET
         {
             if(UartCmd.buf[0] == 'A' && UartCmd.buf[1] == 'Z' && UartCmd.buf[2] == 'M' && UartCmd.buf[3] == 'M' && UartCmd.buf[4] == 'T' && UartCmd.buf[4] == 'F')
@@ -84,6 +63,9 @@ void ParseDebugCmd(void)
             {
                 if(1 == sscanf(UartCmd.buf, "ROTATE %d", &gEmulRotateSpeed))
                 {
+#ifdef EMU_ROTATION_PROFILE
+                   gEmulRotateMode = (gEmulRotateSpeed > 0) ? 2 : 0;
+#endif
                    if(gEmulRotateSpeed > 5000)
                        gEmulRotateSpeed = 5000;
                 }
@@ -129,11 +111,10 @@ void ParseDebugCmd(void)
             }
             else if(UartCmd.buf[0] == 'S' && UartCmd.buf[1] == 'E' && UartCmd.buf[2] == 'T') //SET
             {
-               if(12 == sscanf(UartCmd.buf, "SET%ld %ld %ld %ld %ld %ld %f %f %f %f %f %f",
+               if(7 == sscanf(UartCmd.buf, "SET%ld %ld %ld %ld %f %f %f",
                                &(Settings->MA_WINDOW_SIZE), &(Settings->MLD_WINDOW_SIZE),&(Settings->N),
-                               &(Settings->K),&(Settings->auto_delta),&(Settings->INTERRUPT_BY_ANGLE_PATH),
-                               &(Settings->W_MIN),&(Settings->W_MAX),&(Settings->K_predict),
-                               &(Settings->APS_DELTA),&(Settings->history_angle),&(Settings->K_delta)))
+                               &(Settings->K), &(Settings->W_MIN),&(Settings->K_predict),
+                               &(Settings->history_angle)))
                {
                    FLASH_WriteMetrology(&Metro);
                    sprintf(str, "SOK\r\n"); SendString(str); delay_us(50000);
@@ -172,11 +153,9 @@ void ParseDebugCmd(void)
             }
             else if(UartCmd.buf[0] == 'G' && UartCmd.buf[1] == 'E' && UartCmd.buf[2] == 'T' && UartCmd.buf[3] == 'S') //SET
             {
-                sprintf(str, "SET:%ld %ld %ld %ld %ld %ld %.4f %.4f %.4f %.4f %.4f %.4f\r\n",
+                sprintf(str, "SET:%ld %ld %ld %ld %.4f %.4f %.4f\r\n",
                         Settings->MA_WINDOW_SIZE, Settings->MLD_WINDOW_SIZE, Settings->N,
-                        Settings->K, Settings->auto_delta, Settings->INTERRUPT_BY_ANGLE_PATH,
-                        Settings->W_MIN, Settings->W_MAX, Settings->K_predict,
-                        Settings->APS_DELTA, Settings->history_angle, Settings->K_delta
+                        Settings->K, Settings->W_MIN, Settings->K_predict, Settings->history_angle
                        );
                 SendString(str);  delay_us(50000);
            }
@@ -191,43 +170,14 @@ void ParseDebugCmd(void)
     }//if(UartCmd.ready == true)
 }
 //-----------------------------------------------------------------------------
-bool bAPSPrinted = false;
 void PrintDebugInfo(void)
 {
-//������ � UART
+//печать в UART
 
     if(uPm == PRINT_GMW)
     {
         sprintf(str, "D:%.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f\r\n", GBuff.X, GBuff.Y, GBuff.Z, MBuff.X, MBuff.Y, MBuff.Z, WBuff.X, WBuff.Y, WBuff.Z);//rad/c
         SendString(str);
-    }
-    else if(uPm == PRINT_APS)
-    {
-        sprintf(str, "A:%.5f %.5f %.7f %.5f\r\n", MTF, Wg, MA_delay, aps_point);
-        SendString(str);
-       // DELAY_US(20000);
-
-        if(apsMMode == APS_COMPLETE && !bAPSPrinted)
-        {
-            bAPSPrinted = true;
-            for (int i = 0; i < 16; i++)
-            {
-                sprintf(str,"N:%d %.6f %.6f\r\n", i+1, aps_arr[i], aps_m_arr[i]);
-                SendString(str);
-            }
-            sprintf(str,"N:%d %.6f %.6f\r\n", 17, aps_arr[16], aps_m_arr[16]);
-            SendString(str);
-           // double nnn = Now;
-            //sprintf(str,"ERR: %d %d %X %X %.3f \r\n",  0, 0, error_msg, error_sector_msg, nnn/1000 );
-           //SendString(str);
-            /////////////////////////////////
-            for (int i = 0; i < 17; i++)
-            {
-                 aps_arr[i] = 0;
-                 aps_m_arr[i] = 0;
-            }
-            /////////////////////////////////
-        }
     }
     else if(uPm == PRINT_RAW)
     {

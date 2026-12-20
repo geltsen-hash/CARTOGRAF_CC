@@ -1,10 +1,10 @@
 /*
  * MMC5983_spi.h
  *
- *  Created on: 1 ���. 2024 �.
+ *  Created on: 1 апр. 2024 г.
  *      Author: user
  *
- *      ������ ��� DriverLib
+ *      Версия для DriverLib
  */
 
 #ifndef MMC5983_SPI_H_
@@ -12,7 +12,7 @@
 
 #include "driverlib.h"
 
-#define SPIBASE SPIA_BASE //� ������ SPI ���������
+#define SPIBASE SPIA_BASE //к какому SPI подключен
 
 #define MMC5983_X_OUT_0_REG      0x0
 #define MMC5983_X_OUT_1_REG      0X01

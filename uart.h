@@ -1,10 +1,10 @@
 /*
  * uart.h
  *
- *  Created on: 16 мая 2022 г.
+ *  Created on: 16 РјР°СЏ 2022 Рі.
  *      Author: 1
  *
- *      для DriverLib
+ *      РґР»СЏ DriverLib
  */
 
 #ifndef UART_H_
@@ -16,12 +16,12 @@ void SendString(char *msg);
 void SendChar(int c);
 void SendDataExt(uint16_t *pData, uint16_t len);
 void SendData16Ext(uint16_t *pData, uint16_t n);
-//Для приема и обработки команд  по UART
+//Р”Р»СЏ РїСЂРёРµРјР° Рё РѕР±СЂР°Р±РѕС‚РєРё РєРѕРјР°РЅРґ  РїРѕ UART
 struct TUartCMD
 {
-    char buf[2000]; //принятые байты
-    unsigned int len; //длина
-    bool ready; // =1 -> команда принята и ждет обработки, по окончанию обработки уст = 0
+    char buf[2000]; //РїСЂРёРЅСЏС‚С‹Рµ Р±Р°Р№С‚С‹
+    unsigned int len; //РґР»РёРЅР°
+    bool ready; // =1 -> РєРѕРјР°РЅРґР° РїСЂРёРЅСЏС‚Р° Рё Р¶РґРµС‚ РѕР±СЂР°Р±РѕС‚РєРё, РїРѕ РѕРєРѕРЅС‡Р°РЅРёСЋ РѕР±СЂР°Р±РѕС‚РєРё СѓСЃС‚ = 0
 };
 
 extern uint64_t cmdTime;

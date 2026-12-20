@@ -1,11 +1,11 @@
 /*
  * MMC5983_spi.c
  *
- *  Created on: 1 ���. 2024 �.
+ *  Created on: 1 апр. 2024 г.
  *      Author: user
  *
- *      ������ ��� DriverLib
- *      ����������� ������ continuous mode ����� SPI
+ *      Версия для DriverLib
+ *      Реализовано только continuous mode через SPI
  */
 
 #include "MMC5983_spi.h"

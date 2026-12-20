@@ -1,7 +1,7 @@
 /*
  * CRC16ModBus.h
  *
- *  Created on: 11 окт. 2024 г.
+ *  Created on: 11 РѕРєС‚. 2024 Рі.
  *      Author: user
  */
 

@@ -9,6 +9,7 @@
 #define METRO_TYPES_H_
 
 #include <stdint.h>
+#include <stddef.h>
 #include <stdbool.h>
 #include <complex.h>
 #include "sensor_types.h"
@@ -57,6 +58,20 @@ struct direct_RX
     uint32_t condition;
 };
 
+struct direct_RX_CAN
+{
+    float complex Tx_0;
+    float amp_Vzz[4];
+    float amp_Vzx[4];
+    float ph_Vzx_Vzz[4];
+    float dv[4];
+    float border_angle[4];
+    float temperature;
+    uint32_t condition;
+};
+
+typedef char direct_rx_can_layout_check[(sizeof(struct direct_RX_CAN) == sizeof(struct direct_RX) - sizeof(((struct direct_RX *)0)->Geo)) ? 1 : -1];
+
 struct undirect_RX
 {
     float complex Tx_0[2];
@@ -104,6 +119,9 @@ struct GP_DATA
     float att_smt[2][5];
 };
 
+// FLOATING_ANGLE_ALGORITHM: раскладка идентична DATA в variable.h (AIR_TEMP_1.0).
+// Итоговый размер 278 слов = 556 байт (кратно 4). На C28x байт=16 бит, поэтому
+// побайтовые поля приложения храним упакованными в 16-битные слова.
 struct ALLDATA
 {
     uint32_t signature;
@@ -113,29 +131,31 @@ struct ALLDATA
     float PH_deg_geo_signal_smt[4];
     float rho_ph_smt[4];
     float phase_smt[4];
-    uint16_t out_arr[16];
+    float rho_att_smt[4];
+    float att_smt[4];
+    uint16_t out_arr[16];           // 32 байта = out_arr[32] в приложении (по 2 байта в слове)
     uint32_t all_bit_cntr;
     uint32_t depth;
     struct direct_RX R_zx[2];
     struct undirect_RX R_zz;
     struct Inclinometer INC;
-    uint16_t start_sector;
     uint16_t DataValid;
-    float Wg;
-    float rho_att_smt[4];
-    float att_smt[4];
+    uint16_t Wg_burst[24];          // 48 байт = Wg_burst[48]: по 2 скорости (младший/старший байт) в слове
+    uint16_t reserved_tail;         // can_diag: 4 nibbles [tx_to|rx_to|crc|bus]
 };
 
-struct _16_sector_data
+// FLOATING_ANGLE_ALGORITHM: RAW-блок с углами, идентичен RAW_DATA в variable.h (1280 байт).
+struct _burst_sector_data
 {
-    float Re_sector[16];
-    float Im_sector[16];
+    float Re_sector[16];            // sector[Re][16]
+    float Im_sector[16];            // sector[Im][16]
+    uint16_t angle_deg_x10[16];     // апсидальный угол в десятых долях градуса 0..3600
 };
 
 struct raw_sector_data_all
 {
-    struct _16_sector_data Rx_L[4];
-    struct _16_sector_data Rx_R[4];
+    struct _burst_sector_data Rx_L[4];
+    struct _burst_sector_data Rx_R[4];
 };
 
 struct REAP_CONST
@@ -185,15 +205,21 @@ struct METROLOGY_CARTOGRAPH
     uint16_t service[58];
     uint32_t L_geo[5];
     struct INC_SET inc_set;
-    struct TURN_PRESETS turn_presets;
+    uint16_t MinRotSpeed; // порог угловой скорости для направленного цикла (из удалённого SET_OF_PRESETS)
+    uint16_t N_sector_meas; // число секторальных измерений (>=16, максимум от накладных ~400 мс)
     uint64_t unix_epoh_data;
     struct REAP_CONST reap;
     uint32_t select_key;
     float betta_Z_deg[2][2][4];
     float V_zx_colar_add[2][2][4];
     float d_ph_Vzx_Vzz_mG[2][2][4];
-    uint16_t service1[242];
+    uint16_t service1[445]; // резерв от удалённой TURN_PRESETS, одно слово выделено под RotSpeed, общий размер прежний
+    uint16_t RotSpeed;
 };
+
+typedef char MetroSizeCheck[(sizeof(struct METROLOGY_CARTOGRAPH) == 768 * sizeof(uint16_t)) ? 1 : -1];
+typedef char MetroSelectKeyOffsetCheck[(offsetof(struct METROLOGY_CARTOGRAPH, select_key) == 224 * sizeof(uint16_t)) ? 1 : -1];
+typedef char MetroRotationOffsetCheck[(offsetof(struct METROLOGY_CARTOGRAPH, RotSpeed) == 767 * sizeof(uint16_t)) ? 1 : -1];
 
 struct ID
 {

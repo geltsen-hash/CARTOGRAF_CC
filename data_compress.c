@@ -1,7 +1,7 @@
 /*
  * data_compress.c
  *
- *  Created on: 22 дек. 2025 г.
+ *  Created on: 22 РґРµРє. 2025 Рі.
  *      Author: user
  */
 #include "_globals.h"
@@ -26,7 +26,7 @@ struct REAP_CONST reap =
 /*void calc_geo_smt(struct ALLDATA* data)
 {
     enum Right_Left {LEFT,RIGHT};
-    //LEFT или RIGHT пока не выбрали
+    //LEFT РёР»Рё RIGHT РїРѕРєР° РЅРµ РІС‹Р±СЂР°Р»Рё
     for (int Tx = 0; Tx < 4; Tx++)
     {
         data->ATT_dB_geo_signal_smt[Tx] = -20.0f*log10(cabsf(data->R_zx[LEFT].Geo[Tx]));
@@ -34,7 +34,7 @@ struct REAP_CONST reap =
     }
 }*/
 //-----------------------------------------------------------------------------
-//вспомогательная функция сжатия УЭС в восьмибитное слово
+//РІСЃРїРѕРјРѕРіР°С‚РµР»СЊРЅР°СЏ С„СѓРЅРєС†РёСЏ СЃР¶Р°С‚РёСЏ РЈР­РЎ РІ РІРѕСЃСЊРјРёР±РёС‚РЅРѕРµ СЃР»РѕРІРѕ
 uint16_t ro_to_bits_code(float ro)
 {
     uint16_t result = 0;
@@ -67,7 +67,7 @@ uint16_t ro_to_bits_code(float ro)
 //-----------------------------------------------------------------------------
 /*void set_mean_bits(struct REAP_CONST *reap, struct TO_PACK *pack)
 {
-    //заполняем количество значащих бит
+    //Р·Р°РїРѕР»РЅСЏРµРј РєРѕР»РёС‡РµСЃС‚РІРѕ Р·РЅР°С‡Р°С‰РёС… Р±РёС‚
     for (int n = 0; n < 4; n++)
         pack->G[n].bits = log2(reap->ATT_grad[_400_kGz][n] + 1);
     for (int n = 4; n < 8; n++)
@@ -83,7 +83,7 @@ uint16_t ro_to_bits_code(float ro)
         pack->G[n].bits = 8;
 }*/
 //-----------------------------------------------------------------------------
-//перевод из структуры данных картографа в сжатую форму
+//РїРµСЂРµРІРѕРґ РёР· СЃС‚СЂСѓРєС‚СѓСЂС‹ РґР°РЅРЅС‹С… РєР°СЂС‚РѕРіСЂР°С„Р° РІ СЃР¶Р°С‚СѓСЋ С„РѕСЂРјСѓ
 void compress(struct REAP_CONST *reap, struct ALLDATA *data, struct COMPRESSED_1freq *c_data)
 {
     enum Right_Left { LEFT, RIGHT };
@@ -104,7 +104,7 @@ void compress(struct REAP_CONST *reap, struct ALLDATA *data, struct COMPRESSED_1
         c_data->GA[Tx].data = round((ATT + reap->ATT_max[freq][Tx])*(reap->ATT_grad[freq][Tx] / (2.0f*reap->ATT_max[freq][Tx])));
         c_data->GP[Tx].data = round((PH + reap->PH_max[freq][Tx])*(reap->PH_grad[freq][Tx] / (2.0f*reap->PH_max[freq][Tx])));
         c_data->Ro[Tx].data = ro_to_bits_code((float)data->rho_ph_smt[Tx]);
-        //заполняем количество значащих бит
+        //Р·Р°РїРѕР»РЅСЏРµРј РєРѕР»РёС‡РµСЃС‚РІРѕ Р·РЅР°С‡Р°С‰РёС… Р±РёС‚
         c_data->GA[Tx].bits = log2(reap->ATT_grad[freq][Tx] + 1);
         c_data->GP[Tx].bits = log2(reap->PH_grad[freq][Tx] + 1);
         c_data->Ro[Tx].bits = 8;
@@ -142,25 +142,25 @@ void OutCompressedData(struct ALLDATA *data, struct METROLOGY_CARTOGRAPH *metro)
     uint16_t write_arr_freq_idx = 0;
     uint32_t key = metro->select_key;
 
-    if(work_400 == true && work_2000 == true)//работают обе частоты
+    if(work_400 == true && work_2000 == true)//СЂР°Р±РѕС‚Р°СЋС‚ РѕР±Рµ С‡Р°СЃС‚РѕС‚С‹
     {
         n_0 = 0;
         n_end = 24;
         write_arr_freq_idx = _2000_kGz;
     }
-    else if(work_400 == true && work_2000 == false)//работает только 400
+    else if(work_400 == true && work_2000 == false)//СЂР°Р±РѕС‚Р°РµС‚ С‚РѕР»СЊРєРѕ 400
     {
         n_0 = 0;
         n_end = 12;
         write_arr_freq_idx = _400_kGz;
-        //key = key & 0x03000FFF; //отключаем кривые для 2000
+        //key = key & 0x03000FFF; //РѕС‚РєР»СЋС‡Р°РµРј РєСЂРёРІС‹Рµ РґР»СЏ 2000
     }
-    else if(work_400 == false && work_2000 == true)//работает только 2000
+    else if(work_400 == false && work_2000 == true)//СЂР°Р±РѕС‚Р°РµС‚ С‚РѕР»СЊРєРѕ 2000
     {
         n_0 = 12;
         n_end = 24;
         write_arr_freq_idx = _2000_kGz;
-        //key = key & 0x03FFF000; //отключаем кривые для 400
+        //key = key & 0x03FFF000; //РѕС‚РєР»СЋС‡Р°РµРј РєСЂРёРІС‹Рµ РґР»СЏ 400
     }
     else
     {
@@ -199,15 +199,15 @@ void OutCompressedData(struct ALLDATA *data, struct METROLOGY_CARTOGRAPH *metro)
 void transform_data(struct ALLDATA* data, struct GP_DATA* gp_data)
 {
     gp_data->signature = data[0].signature;
-    //в data[i].R_zz.condition для каждой частоты:
+    //РІ data[i].R_zz.condition РґР»СЏ РєР°Р¶РґРѕР№ С‡Р°СЃС‚РѕС‚С‹:
     //00000000 00000000 00000000 00004321
-    //в gp_data->condition:
+    //РІ gp_data->condition:
     //                  400  kGz  2000 kGz
     //00000000 00000000 00054321 00054321
-    // Извлекаем младшие байты (8 бит) из каждого condition
-    uint32_t cond_2000 = data[1].R_zz.condition & 0xFF; // Младший байт
-    uint32_t cond_400 = data[0].R_zz.condition & 0xFF; // Второй байт
-    // Собираем  в один uint32_t
+    // РР·РІР»РµРєР°РµРј РјР»Р°РґС€РёРµ Р±Р°Р№С‚С‹ (8 Р±РёС‚) РёР· РєР°Р¶РґРѕРіРѕ condition
+    uint32_t cond_2000 = data[1].R_zz.condition & 0xFF; // РњР»Р°РґС€РёР№ Р±Р°Р№С‚
+    uint32_t cond_400 = data[0].R_zz.condition & 0xFF; // Р’С‚РѕСЂРѕР№ Р±Р°Р№С‚
+    // РЎРѕР±РёСЂР°РµРј  РІ РѕРґРёРЅ uint32_t
     gp_data->condition = cond_2000 | (cond_400 << 8);
     gp_data->frame = data[0].frame;
     gp_data->temperature = data[0].R_zz.temperature;
@@ -218,10 +218,10 @@ void transform_data(struct ALLDATA* data, struct GP_DATA* gp_data)
         gp_data->ZERO_AM_RX_2[freq] = cabsf(data[freq].R_zz.Tx_0[1]);
         for (int Tx = 0; Tx < N_Tx; Tx++)
         {
-            //изменено название с rho_smt на rho_ph_smt
+            //РёР·РјРµРЅРµРЅРѕ РЅР°Р·РІР°РЅРёРµ СЃ rho_smt РЅР° rho_ph_smt
             gp_data->phase_smt[freq][Tx] = data[freq].phase_smt[Tx];
             gp_data->rho_ph_smt[freq][Tx] = data[freq].rho_ph_smt[Tx];
-            //добавлено для амплитудных измерений УЭС////////////////////////
+            //РґРѕР±Р°РІР»РµРЅРѕ РґР»СЏ Р°РјРїР»РёС‚СѓРґРЅС‹С… РёР·РјРµСЂРµРЅРёР№ РЈР­РЎ////////////////////////
             gp_data->att_smt[freq][Tx] = data[freq].att_smt[Tx];
             gp_data->rho_att_smt[freq][Tx] = data[freq].rho_att_smt[Tx];
             /////////////////////////////////////////////////////////////////

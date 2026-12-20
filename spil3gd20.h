@@ -1,7 +1,7 @@
 /*
  * spil3gd20.h
  *
- *  Created on: 19 мая 2022 г.
+ *  Created on: 19 РјР°СЏ 2022 Рі.
  *      Author: 1
  */
 

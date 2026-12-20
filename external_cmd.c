@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include "CRC16ModBus.h"
 #include <string.h>
+#include <stddef.h>
 
 uint16_t TxBufferExt[4096];
 enum
@@ -13,8 +14,10 @@ enum
     EXT_CMD_GETDATA = 0x11,
     EXT_CMD_SET_METRO = 0x12,
     EXT_CMD_GET_METRO = 0x13,
-    EXT_CMD_SET_PRESETS = 0x14,
+    EXT_CMD_SERVICE = 0x14,
+#ifdef OLD_ALGORITHM
     EXT_CMD_GET_PRESETS = 0x15,
+#endif
     EXT_CMD_GET_SIGNATURE = 0x16,
     EXT_CMD_SET_KEY = 0x17,
     EXT_CMD_ENTER_BOOTLOADER = 0x18,
@@ -24,21 +27,21 @@ enum
 struct SERVICE { //16
    uint16_t CmdCode; // 0x1111
    uint16_t bPeriodicStart;
-   uint16_t Speed; // об/мин
-   uint16_t SkipSector; //побитно: LSB=сектор0 MSB=сектор15, 1=пропуск 0=нет пропуска
-   //uint64_t dummy64; //не исп
+   uint16_t Speed; // РѕР±/РјРёРЅ
+   uint16_t SkipSector; //РїРѕР±РёС‚РЅРѕ: LSB=СЃРµРєС‚РѕСЂ0 MSB=СЃРµРєС‚РѕСЂ15, 1=РїСЂРѕРїСѓСЃРє 0=РЅРµС‚ РїСЂРѕРїСѓСЃРєР°
+   //uint64_t dummy64; //РЅРµ РёСЃРї
    float MTF;
    float dummy;
 };
 struct SERVICE svc;
 extern uint16_t bPeriodicStart;
-extern struct Vec GBuff, MBuff, WBuff; //для печати
+extern struct Vec GBuff, MBuff, WBuff; //РґР»СЏ РїРµС‡Р°С‚Рё
 struct TGMW GMW;
 
 //------------------------------------------------------------------------------------
-//универсальная функция для передачи данных
-//pData-указатель на данные; words-размер данных в словах; cmdcode-первый байт при передаче
-void TransmitDataExt(uint16_t *pData, uint16_t words, uint16_t cmdcode) //посылает в UART (SCI C) данные и вставляет 5 байт: cmdcode; cmdsize(1:0); data(...); crc(0:1)
+//СѓРЅРёРІРµСЂСЃР°Р»СЊРЅР°СЏ С„СѓРЅРєС†РёСЏ РґР»СЏ РїРµСЂРµРґР°С‡Рё РґР°РЅРЅС‹С…
+//pData-СѓРєР°Р·Р°С‚РµР»СЊ РЅР° РґР°РЅРЅС‹Рµ; words-СЂР°Р·РјРµСЂ РґР°РЅРЅС‹С… РІ СЃР»РѕРІР°С…; cmdcode-РїРµСЂРІС‹Р№ Р±Р°Р№С‚ РїСЂРё РїРµСЂРµРґР°С‡Рµ
+void TransmitDataExt(uint16_t *pData, uint16_t words, uint16_t cmdcode) //РїРѕСЃС‹Р»Р°РµС‚ РІ UART (SCI C) РґР°РЅРЅС‹Рµ Рё РІСЃС‚Р°РІР»СЏРµС‚ 5 Р±Р°Р№С‚: cmdcode; cmdsize(1:0); data(...); crc(0:1)
 {
     memset(TxBufferExt, 0, sizeof(TxBufferExt));
     uint16_t cmdsize = 0;
@@ -53,9 +56,9 @@ void TransmitDataExt(uint16_t *pData, uint16_t words, uint16_t cmdcode) //посыла
         idx++;
     }
     cmdsize = idx+2;
-    TxBufferExt[1] = cmdsize & 0x00FF; ; //длина мл
-    TxBufferExt[2] = (cmdsize >> 8) & 0x00FF ; //длина ст
-    crc = CRC16(TxBufferExt, idx); //idx = количеству байт до CRC тут
+    TxBufferExt[1] = cmdsize & 0x00FF; ; //РґР»РёРЅР° РјР»
+    TxBufferExt[2] = (cmdsize >> 8) & 0x00FF ; //РґР»РёРЅР° СЃС‚
+    crc = CRC16(TxBufferExt, idx); //idx = РєРѕР»РёС‡РµСЃС‚РІСѓ Р±Р°Р№С‚ РґРѕ CRC С‚СѓС‚
     TxBufferExt[idx+1] = crc&0xFF;
     TxBufferExt[idx] = (crc>>8)&0xFF;
 
@@ -65,13 +68,13 @@ void TransmitDataExt(uint16_t *pData, uint16_t words, uint16_t cmdcode) //посыла
     }
 }
 //------------------------------------------------------------------------------------
-void TransmitDataIncluded(uint16_t *pData, uint16_t words, uint16_t inccmdcode) //тоже, через вложенную команду
+void TransmitDataIncluded(uint16_t *pData, uint16_t words, uint16_t inccmdcode) //С‚РѕР¶Рµ, С‡РµСЂРµР· РІР»РѕР¶РµРЅРЅСѓСЋ РєРѕРјР°РЅРґСѓ
 {
     memset(TxBufferExt, 0, sizeof(TxBufferExt));
     uint16_t cmdsize = 0;
     uint16_t idx = 5;
     uint16_t crc = 0;
-    TxBufferExt[0] = EXT_CMD_SET_PRESETS;
+    TxBufferExt[0] = EXT_CMD_SERVICE;
     for(uint16_t i=0; i<words; i++)
     {
         TxBufferExt[idx] = pData[i]&0x00FF;
@@ -80,11 +83,11 @@ void TransmitDataIncluded(uint16_t *pData, uint16_t words, uint16_t inccmdcode) 
         idx++;
     }
     cmdsize = idx+2;
-    TxBufferExt[1] = cmdsize & 0x00FF; ; //длина мл
-    TxBufferExt[2] = (cmdsize >> 8) & 0x00FF ; //длина ст
-    TxBufferExt[3] = inccmdcode & 0x00FF; ; //код вложенной ком мл
-    TxBufferExt[4] = (inccmdcode >> 8) & 0x00FF ; //код вложенной ком ст
-    crc = CRC16(TxBufferExt, idx); //idx = количеству байт до CRC тут
+    TxBufferExt[1] = cmdsize & 0x00FF; ; //РґР»РёРЅР° РјР»
+    TxBufferExt[2] = (cmdsize >> 8) & 0x00FF ; //РґР»РёРЅР° СЃС‚
+    TxBufferExt[3] = inccmdcode & 0x00FF; ; //РєРѕРґ РІР»РѕР¶РµРЅРЅРѕР№ РєРѕРј РјР»
+    TxBufferExt[4] = (inccmdcode >> 8) & 0x00FF ; //РєРѕРґ РІР»РѕР¶РµРЅРЅРѕР№ РєРѕРј СЃС‚
+    crc = CRC16(TxBufferExt, idx); //idx = РєРѕР»РёС‡РµСЃС‚РІСѓ Р±Р°Р№С‚ РґРѕ CRC С‚СѓС‚
     TxBufferExt[idx+1] = crc&0xFF;
     TxBufferExt[idx] = (crc>>8)&0xFF;
 
@@ -102,22 +105,22 @@ void SendAllDataExt(struct ALLDATA *pAllData, struct raw_sector_data_all *pRawDa
     sz2 = sizeof(struct raw_sector_data_all);
 
     volatile uint16_t idx = 3;
-    uint16_t len = 0; //общая длина пакета, включая CRC
+    uint16_t len = 0; //РѕР±С‰Р°СЏ РґР»РёРЅР° РїР°РєРµС‚Р°, РІРєР»СЋС‡Р°СЏ CRC
     uint16_t crc = 0;
     uint16_t *ptr = (uint16_t *)pAllData;
 
     //dbg//////////////////////////////////////
     /*for(uint16_t i=0; i<sizeof(struct ALLDATA); i++)
     {
-        ptr[i] = (2*i) & 0x00FF; //мл
-        ptr[i] |= ((2*i + 1) & 0x00FF) << 8; //ст
+        ptr[i] = (2*i) & 0x00FF; //РјР»
+        ptr[i] |= ((2*i + 1) & 0x00FF) << 8; //СЃС‚
     }
 
     ptr = (uint16_t *)pRawData;
     for(uint16_t i=0; i<sizeof(struct raw_sector_data_all); i++)
     {
-        ptr[i] = (2*i) & 0x00FF; //мл
-        ptr[i] |= ((2*i + 1) & 0x00FF) << 8; //ст
+        ptr[i] = (2*i) & 0x00FF; //РјР»
+        ptr[i] |= ((2*i + 1) & 0x00FF) << 8; //СЃС‚
     }*/
     //////////////////////////////////////////
     ptr = (uint16_t *)pAllData;
@@ -135,7 +138,7 @@ void SendAllDataExt(struct ALLDATA *pAllData, struct raw_sector_data_all *pRawDa
     }
 
     ptr = (uint16_t *)pRawData;
-    if(SetOfPresets.DebugSession & 0x0001)
+    if(IsRawMode())
     {
        for(uint16_t i=0; i<sz2; i++)
         {
@@ -146,9 +149,9 @@ void SendAllDataExt(struct ALLDATA *pAllData, struct raw_sector_data_all *pRawDa
         }
     }
     len = idx + 2;
-    TxBufferExt[1] = len & 0x00FF; ; //длина мл
-    TxBufferExt[2] = (len >> 8) & 0x00FF ; //длина ст
-    crc = CRC16(TxBufferExt, idx); //idx = количеству байт до CRC тут
+    TxBufferExt[1] = len & 0x00FF; ; //РґР»РёРЅР° РјР»
+    TxBufferExt[2] = (len >> 8) & 0x00FF ; //РґР»РёРЅР° СЃС‚
+    crc = CRC16(TxBufferExt, idx); //idx = РєРѕР»РёС‡РµСЃС‚РІСѓ Р±Р°Р№С‚ РґРѕ CRC С‚СѓС‚
     TxBufferExt[idx+1] = crc&0xFF;
     TxBufferExt[idx] = (crc>>8)&0xFF;
 
@@ -165,13 +168,13 @@ void SendGPDataExt(struct GP_DATA *pGPData)
     sz1 = sizeof(struct ALLDATA);
     sz2 = sizeof(struct raw_sector_data_all);
     volatile uint16_t idx = 3;
-    uint16_t len = 0; //общая длина пакета, включая CRC
+    uint16_t len = 0; //РѕР±С‰Р°СЏ РґР»РёРЅР° РїР°РєРµС‚Р°, РІРєР»СЋС‡Р°СЏ CRC
     uint16_t crc = 0;
     uint16_t *ptr = (uint16_t *)pGPData;
 
     memset(TxBufferExt, 0, sizeof(TxBufferExt));
     TxBufferExt[0] = EXT_CMD_GETDATA; //0x11
-    //в начало буфера пишем GP_DATA
+    //РІ РЅР°С‡Р°Р»Рѕ Р±СѓС„РµСЂР° РїРёС€РµРј GP_DATA
     for(uint16_t i=0; i<sz; i++)
     {
         TxBufferExt[idx] = ptr[i]&0x00FF;
@@ -180,7 +183,7 @@ void SendGPDataExt(struct GP_DATA *pGPData)
         idx++;
     }
 
-    /*sz = sz2 + sz1 - sizeof(struct GP_DATA); //добиваем нулями (RAW+ALL)-GP
+    /*sz = sz2 + sz1 - sizeof(struct GP_DATA); //РґРѕР±РёРІР°РµРј РЅСѓР»СЏРјРё (RAW+ALL)-GP
     for(uint16_t i=0; i<sz; i++)
     {
         TxBufferExt[idx] = 0;
@@ -190,9 +193,9 @@ void SendGPDataExt(struct GP_DATA *pGPData)
     }*/
 
     len = idx + 2;
-    TxBufferExt[1] = len & 0x00FF; ; //длина мл
-    TxBufferExt[2] = (len >> 8) & 0x00FF ; //длина ст
-    crc = CRC16(TxBufferExt, idx); //idx = количеству байт до CRC тут
+    TxBufferExt[1] = len & 0x00FF; ; //РґР»РёРЅР° РјР»
+    TxBufferExt[2] = (len >> 8) & 0x00FF ; //РґР»РёРЅР° СЃС‚
+    crc = CRC16(TxBufferExt, idx); //idx = РєРѕР»РёС‡РµСЃС‚РІСѓ Р±Р°Р№С‚ РґРѕ CRC С‚СѓС‚
     TxBufferExt[idx+1] = crc&0xFF;
     TxBufferExt[idx] = (crc>>8)&0xFF;
 
@@ -206,14 +209,14 @@ void SendMetroExt(struct METROLOGY_CARTOGRAPH *pM)
 {
     volatile int sz; //words
     volatile uint16_t idx = 3;
-    uint16_t len = 0; //для записи в поле "длина" в байтах. Длина = количество ВСЕХ байт пакета
+    uint16_t len = 0; //РґР»СЏ Р·Р°РїРёСЃРё РІ РїРѕР»Рµ "РґР»РёРЅР°" РІ Р±Р°Р№С‚Р°С…. Р”Р»РёРЅР° = РєРѕР»РёС‡РµСЃС‚РІРѕ Р’РЎР•РҐ Р±Р°Р№С‚ РїР°РєРµС‚Р°
     uint16_t crc = 0;
     uint16_t *ptr = (uint16_t *)pM;
     memset(TxBufferExt, 0, sizeof(TxBufferExt));
-    if(gWorkType == TYPE_CARTOGRAPH) //картограф
+    if(gWorkType == TYPE_CARTOGRAPH) //РєР°СЂС‚РѕРіСЂР°С„
     {
         sz = sizeof(struct METROLOGY_CARTOGRAPH);
-        len = sz*2 + 5; //размер структуры в байтах + cmdcode + len lsb + len msb + crc msb + crc lsb
+        len = sz*2 + 5; //СЂР°Р·РјРµСЂ СЃС‚СЂСѓРєС‚СѓСЂС‹ РІ Р±Р°Р№С‚Р°С… + cmdcode + len lsb + len msb + crc msb + crc lsb
         TxBufferExt[0] = EXT_CMD_GET_METRO; //0x13
         TxBufferExt[1] = len & 0x00FF; //lsb
         TxBufferExt[2] = (len >> 8) & 0x00FF; //msb
@@ -224,11 +227,11 @@ void SendMetroExt(struct METROLOGY_CARTOGRAPH *pM)
             TxBufferExt[idx] = (ptr[i]>>8)&0x00FF;
             idx++;
         }
-        crc = CRC16(TxBufferExt, idx); //idx = количеству байт до CRC тут
+        crc = CRC16(TxBufferExt, idx); //idx = РєРѕР»РёС‡РµСЃС‚РІСѓ Р±Р°Р№С‚ РґРѕ CRC С‚СѓС‚
         TxBufferExt[idx+1] = crc&0xFF;
         TxBufferExt[idx] = (crc>>8)&0xFF;
     }
-    else if(gWorkType == TYPE_LWD_4TX) //индукционник
+    else if(gWorkType == TYPE_LWD_4TX) //РёРЅРґСѓРєС†РёРѕРЅРЅРёРє
     {
         sz = sizeof(struct METROLOGY_GP);
         len = sz*2 + 5;
@@ -250,13 +253,13 @@ void SendMetroExt(struct METROLOGY_CARTOGRAPH *pM)
             TxBufferExt[idx] = 0x00;
             idx++;
         }*/
-        crc = CRC16(TxBufferExt, idx); //idx = количеству байт до CRC тут
+        crc = CRC16(TxBufferExt, idx); //idx = РєРѕР»РёС‡РµСЃС‚РІСѓ Р±Р°Р№С‚ РґРѕ CRC С‚СѓС‚
         TxBufferExt[idx+1] = crc & 0x00FF;
         TxBufferExt[idx] = (crc>>8) & 0x00FF;
     }
     else
     {
-        return; //неизвестный тип
+        return; //РЅРµРёР·РІРµСЃС‚РЅС‹Р№ С‚РёРї
     }
 
     for(int i=0;i<(idx+2);i++)
@@ -265,6 +268,7 @@ void SendMetroExt(struct METROLOGY_CARTOGRAPH *pM)
     }
 }
 //------------------------------------------------------------------------------------
+#ifdef OLD_ALGORITHM
 void SendSetOfPresetsExt(struct SET_OF_PRESETS *pS)
 {
     volatile int sz = sizeof(struct SET_OF_PRESETS); //8
@@ -295,6 +299,7 @@ void SendSetOfPresetsExt(struct SET_OF_PRESETS *pS)
     }
 }
 //------------------------------------------------------------------------------------
+#endif
 void SendSignatureExt(uint32_t signature)
 {
     uint16_t crc = 0;
@@ -304,7 +309,7 @@ void SendSignatureExt(uint32_t signature)
     //len
     TxBufferExt[1] = 9;//len lsb
     TxBufferExt[2] = 0;//len msb
-    //сигнатура 4 байта старшим вперед
+    //СЃРёРіРЅР°С‚СѓСЂР° 4 Р±Р°Р№С‚Р° СЃС‚Р°СЂС€РёРј РІРїРµСЂРµРґ
     TxBufferExt[3] = Metro.signature & 0x000000FF; //lsb
     TxBufferExt[4] = (Metro.signature >> 8) & 0x000000FF;
     TxBufferExt[5] = (Metro.signature >> 16) & 0x000000FF;
@@ -369,6 +374,17 @@ void ParseExtCmd()
         {
             if(gWorkType == TYPE_CARTOGRAPH && UartCmdExt.len ==(sizeof(Metro)*2+5)) //1536+5
             {
+#ifndef OLD_ALGORITHM
+                uint16_t sector_offset = 3U + 2U * offsetof(struct METROLOGY_CARTOGRAPH, N_sector_meas);
+                uint16_t sector_count = UartCmdExt.buf[sector_offset] | (UartCmdExt.buf[sector_offset + 1U] << 8);
+                if(sector_count < 16 || sector_count > GetMaxSectorMeasurements(CYCLE_ACTIVE_QUANTA, MIN_SECTOR_GAP_QUANTA))
+                {
+                    gErrorCnt++;
+                    GPIO_writePin(led3, 1);
+                    GPIO_writePin(led1, 0);
+                    return;
+                }
+#endif
                 sz = sizeof(struct METROLOGY_CARTOGRAPH);
                 PackBuffer((uint16_t*)(&(UartCmdExt.buf[3])), (uint16_t*)(&Metro), sz);
             }
@@ -384,8 +400,8 @@ void ParseExtCmd()
                 GPIO_writePin(led1, 0);
                 return;
             }
-            //нули метрологии
-            /*air_write_flg = true; //сброс
+            //РЅСѓР»Рё РјРµС‚СЂРѕР»РѕРіРёРё
+            /*air_write_flg = true; //СЃР±СЂРѕСЃ
             for(int freq=0; freq<2; freq++)
             {
                 for(int n=0; n<4; n++)
@@ -396,8 +412,8 @@ void ParseExtCmd()
                     }
                 }
             }
-            //заменяем нули воздуха в старой метрологии
-            if(air_write_flg == true) //пишем старую метрологию с измененными нулями воздуха
+            //Р·Р°РјРµРЅСЏРµРј РЅСѓР»Рё РІРѕР·РґСѓС…Р° РІ СЃС‚Р°СЂРѕР№ РјРµС‚СЂРѕР»РѕРіРёРё
+            if(air_write_flg == true) //РїРёС€РµРј СЃС‚Р°СЂСѓСЋ РјРµС‚СЂРѕР»РѕРіРёСЋ СЃ РёР·РјРµРЅРµРЅРЅС‹РјРё РЅСѓР»СЏРјРё РІРѕР·РґСѓС…Р°
             {
                 GPIO_writePin(led1, 1);
                 GPIO_writePin(led2, 1);
@@ -432,7 +448,7 @@ void ParseExtCmd()
                crc = CRC16(ticket, 3);
                ticket[4] = crc&0xFF;
                ticket[3] = (crc>>8)&0xFF;
-               SendData16Ext(ticket, 5); //шлем квитанцию
+               SendData16Ext(ticket, 5); //С€Р»РµРј РєРІРёС‚Р°РЅС†РёСЋ
             }
             else
             {
@@ -440,14 +456,14 @@ void ParseExtCmd()
                 GPIO_writePin(led2, 0);
                 GPIO_writePin(led3, 1);
                 GPIO_writePin(led4, 0);
-                FLASH_ReadMetrology(&Metro); //загружаем старую метрологию из флеша
+                FLASH_ReadMetrology(&Metro); //Р·Р°РіСЂСѓР¶Р°РµРј СЃС‚Р°СЂСѓСЋ РјРµС‚СЂРѕР»РѕРіРёСЋ РёР· С„Р»РµС€Р°
                 if(CheckMetroData() == 0)
                 {
                   controller_state = STATE_IDLE;
                   DefaultMetro();
                 }
             }
-            //сброс
+            //СЃР±СЂРѕСЃ
             memset(&AllData[bFreq], 0x00, sizeof(struct ALLDATA));
             memset(&AllRxDataRAW, 0x00, sizeof(AllRxDataRAW));
             memset(&GPData, 0x00, sizeof(GPData));
@@ -496,18 +512,23 @@ void ParseExtCmd()
             SendMetroExt(&Metro);
         }
         ///PRESETS + SERVICE COMMANDS/////////////////////////////////////////////////////////////////
-        else if(UartCmdExt.buf[0] == EXT_CMD_SET_PRESETS) //set of presets write
+        else if(UartCmdExt.buf[0] == EXT_CMD_SERVICE) //set of presets write
         {
             //CPUTimer_disableInterrupt(TIMER0_1MS_BASE);
             //controller_state = STATE_IDLE;
 
+#ifdef OLD_ALGORITHM
             if(UartCmdExt.buf[3] == 0xA5 && UartCmdExt.buf[4] == 0x5A)
             {
                 PackBuffer((uint16_t*)(&(UartCmdExt.buf[3])), (uint16_t*)(&SetOfPresets), sizeof(struct SET_OF_PRESETS));
-                SetOfPresets.Signature = 0x5AA5; //todo: сигнатура всегда одинакова
+                SetOfPresets.Signature = 0x5AA5; //todo: СЃРёРіРЅР°С‚СѓСЂР° РІСЃРµРіРґР° РѕРґРёРЅР°РєРѕРІР°
                 FLASH_WriteSetOfPresets(&SetOfPresets);
+#ifdef EMU_ROTATION_PROFILE
+                gEmulRotateMode = 1; // TEMP hardcode: emulate rotation always on
+            #else
                 gEmulRotateSpeed = (SetOfPresets.DebugSession >> 8)&0xFF;
-                ticket[0] = EXT_CMD_SET_PRESETS;
+#endif
+                ticket[0] = EXT_CMD_SERVICE;
                 ticket[1] = 5;
                 ticket[2] = 0;
                 crc = CRC16(ticket, 3);
@@ -515,16 +536,21 @@ void ParseExtCmd()
                 ticket[3] = (crc>>8)&0xFF;
                 SendData16Ext(ticket, 5);
             }
-            else if(UartCmdExt.buf[3] == 0x11 && UartCmdExt.buf[4] == 0x11) //без сохранения
+            else
+#endif
+            if(UartCmdExt.buf[3] == 0x11 && UartCmdExt.buf[4] == 0x11) //Р±РµР· СЃРѕС…СЂР°РЅРµРЅРёСЏ
             {
                 PackBuffer((uint16_t*)(&(UartCmdExt.buf[3])), (uint16_t*)(&svc), sizeof(struct SERVICE));
+#ifdef EMU_ROTATION_PROFILE
+                gEmulRotateMode = 2;
+#endif
                 gEmulRotateSpeed = svc.Speed;
                 if(gEmulRotateSpeed > 5000)
                     gEmulRotateSpeed = 5000;
 
                 bPeriodicStart = svc.bPeriodicStart;
 
-                ticket[0] = EXT_CMD_SET_PRESETS;
+                ticket[0] = EXT_CMD_SERVICE;
                 ticket[1] = 5;
                 ticket[2] = 0;
                 crc = CRC16(ticket, 3);
@@ -538,7 +564,7 @@ void ParseExtCmd()
                 W_offset_sens.offset.Y = W_raw.Y;
                 W_offset_sens.offset.Z = W_raw.Z;
                 FLASH_WriteCal(&G_offset_sens, &M_offset_sens, &W_offset_sens);
-                ticket[0] = EXT_CMD_SET_PRESETS;
+                ticket[0] = EXT_CMD_SERVICE;
                 ticket[1] = 5;
                 ticket[2] = 0;
                 crc = CRC16(ticket, 3);
@@ -549,7 +575,7 @@ void ParseExtCmd()
             else if(UartCmdExt.buf[3] == 0x11 && UartCmdExt.buf[4] == 0x01) //W SensZZ
             {
                 PackBuffer((uint16_t*)(&(UartCmdExt.buf[5])), (uint16_t*)(&KWCorr), sizeof(float));
-                if(KWCorr > 999.0) //сброс
+                if(KWCorr > 999.0) //СЃР±СЂРѕСЃ
                 {
                     W_offset_sens.offset.X = 0;
                     W_offset_sens.offset.Y = 0;
@@ -564,7 +590,7 @@ void ParseExtCmd()
                    W_offset_sens.sens.ZZ *= KWCorr;
                 }
                //FLASH_WriteCal(&G_offset_sens, &M_offset_sens, &W_offset_sens);
-                ticket[0] = EXT_CMD_SET_PRESETS;
+                ticket[0] = EXT_CMD_SERVICE;
                 ticket[1] = 5;
                 ticket[2] = 0;
                 crc = CRC16(ticket, 3);
@@ -574,10 +600,10 @@ void ParseExtCmd()
             }
             else if(UartCmdExt.buf[3] == 0xAA && UartCmdExt.buf[4] == 0xAA) //GET Speed
             {
-                CORRECTION_TIME = 1000000000; //время коррекции увеличено
+                CORRECTION_TIME = 1000000000; //РІСЂРµРјСЏ РєРѕСЂСЂРµРєС†РёРё СѓРІРµР»РёС‡РµРЅРѕ
                 uint32_t tmp32 = 0;
                 float wtm = Wg*30.0/M_PI;
-                ticket[0] = EXT_CMD_SET_PRESETS;
+                ticket[0] = EXT_CMD_SERVICE;
                 ticket[1] = 11;
                 ticket[2] = 0;
                 ticket[3] = 0xAA; //int cmd code
@@ -622,7 +648,7 @@ void ParseExtCmd()
                 PackBuffer((uint16_t*)&UartCmdExt.buf[5], (uint16_t*)&G_offset_sens, sizeof(G_offset_sens));
                 FLASH_WriteCal(&G_offset_sens, &M_offset_sens, &W_offset_sens);
 
-                ticket[0] = EXT_CMD_SET_PRESETS;
+                ticket[0] = EXT_CMD_SERVICE;
                 ticket[1] = 5;
                 ticket[2] = 0;
                 crc = CRC16(ticket, 3);
@@ -640,7 +666,7 @@ void ParseExtCmd()
                 PackBuffer((uint16_t*)&UartCmdExt.buf[5], (uint16_t*)&M_offset_sens, sizeof(M_offset_sens));
                 FLASH_WriteCal(&G_offset_sens, &M_offset_sens, &W_offset_sens);
 
-                ticket[0] = EXT_CMD_SET_PRESETS;
+                ticket[0] = EXT_CMD_SERVICE;
                 ticket[1] = 5;
                 ticket[2] = 0;
                 crc = CRC16(ticket, 3);
@@ -649,12 +675,13 @@ void ParseExtCmd()
                 SendData16Ext(ticket, 5);
             }
 
-            gWlim = GetWlim();
         }
+#ifdef OLD_ALGORITHM
         else if(UartCmdExt.buf[0] == EXT_CMD_GET_PRESETS)
         {
             SendSetOfPresetsExt(&SetOfPresets);
         }
+#endif
         else if(UartCmdExt.buf[0] == EXT_CMD_GET_SIGNATURE)
         {
             SendSignatureExt(Metro.signature);
@@ -672,7 +699,7 @@ void ParseExtCmd()
             CPUTimer_disableInterrupt(TIMER0_1MS_BASE);
             controller_state = STATE_IDLE;
             FLASH_Erase(PAGE_AB);
-            SysCtl_enableWatchdog(); //СБРОС
+            SysCtl_enableWatchdog(); //РЎР‘Р РћРЎ
             while(true);
         }
         else if(UartCmdExt.buf[0] == EXT_CMD_SET_WORKTYPE)
@@ -705,7 +732,7 @@ void ParseExtCmd()
             ticket[8] = crc&0xFF;
             ticket[7] = (crc>>8)&0xFF;
             SendData16Ext(ticket, 9);
-            //сброс
+            //СЃР±СЂРѕСЃ
             memset(&AllData[bFreq], 0x00, sizeof(struct ALLDATA));
             memset(&AllRxDataRAW, 0x00, sizeof(AllRxDataRAW));
             memset(&GPData, 0x00, sizeof(GPData));
@@ -759,7 +786,7 @@ struct ID get_sonde_id(uint32_t signature)
     tool.N_Tx = (signature % 100000) / 10000;
     tool.mod = (signature % 10000) / 1000;
     tool.number = (signature % 1000);
-    tool.struct_size = signature / 1000000;// добавлено - размер структуры
+    tool.struct_size = signature / 1000000;// РґРѕР±Р°РІР»РµРЅРѕ - СЂР°Р·РјРµСЂ СЃС‚СЂСѓРєС‚СѓСЂС‹
     return tool;
 }
 //---------------------------------------------------------------------------------
@@ -771,8 +798,10 @@ uint16_t framesize;
     {
         gWorkType = TYPE_CARTOGRAPH;
         framesize = sizeof(struct ALLDATA)*2;
+#ifdef OLD_ALGORITHM
         SetOfPresets.DebugSession = 0;
         FLASH_WriteSetOfPresets(&SetOfPresets);
+#endif
         Metro.signature = framesize*1000000 + (uint32_t)PROFILE_CARTOGRAPH*1000 + serial;
         FLASH_WriteMetrology(&Metro);
 
@@ -782,8 +811,10 @@ uint16_t framesize;
     {
         gWorkType = TYPE_CARTOGRAPH;
         framesize = sizeof(struct ALLDATA)*2 + sizeof(struct raw_sector_data_all)*2;
+#ifdef OLD_ALGORITHM
         SetOfPresets.DebugSession = 1;
         FLASH_WriteSetOfPresets(&SetOfPresets);
+#endif
         Metro.signature = framesize*1000000 + (uint32_t)PROFILE_CARTOGRAPH_RAW*1000 + serial;
         FLASH_WriteMetrology(&Metro);
         return 1;

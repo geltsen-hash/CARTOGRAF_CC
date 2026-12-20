@@ -69,18 +69,17 @@
 const uint16_t bootflag[8] = {0,};
 #pragma SET_DATA_SECTION()
 
+volatile uint32_t gEmuLastDtUs=0;
+volatile int16_t gEmuCurRpmX100=0;
+volatile uint32_t gEmuAccMs=0;
 volatile uint64_t Now = 0;
-uint32_t timeout; //��� i2c
+uint32_t timeout; //для i2c
 uint16_t gWorkType;
 
 uint16_t status;
 char str[128];
-float aps_arr[17];
-float aps_m_arr[17]; //���������� ���������� �������� aps_m_corr � 16 ������ �����
-float aps_m_arr_deg[17] = {0.0,}; //dbg
 uartPrintMode uPm = STOP;//STOP
-apsMeasState apsMMode = APS_IDLE;
-extern uint16_t aps_idx, flg_0;
+extern uint16_t flg_0;
 
 TSTATE controller_state;
 extern struct TOneWorkCycle wc;
@@ -96,25 +95,26 @@ struct GP_DATA GPData;
 
 extern float slo_modul_g, slo_modul_m, slo_modul_w, rot;
 extern int N, K;
-extern float aps_point, G_M_angle, MA_delay;
 
 float S_x[130][5];
 
-boolean bAPS2MTF_C = false; //������ � CAN MTF_C ������ AZM
+boolean bAPS2MTF_C = false; //выдача в CAN MTF_C вместо AZM
 boolean continue_aps = false;
 
-uint16_t gSectorIdx; //����� �������� ������� � ����� Pi/8 0=0...22.5; 1=22.5...45 ���.
-uint16_t gEmulRotateSpeed = 0; // ��/���; >0 ��������, =0 ������� �����
+uint16_t gQuantumCntr = 0; //счетчик квантов (биты 9-12 командного слова broadcast)
+uint16_t gEmulRotateSpeed = 0;
+uint16_t gEmulRotateMode = 0; // ТРЕБУЕТСЯ КОММЕНТАРИЙ: 0=off, 1=speed profile table, 2=const ROTATE // ��/���; >0 ��������, =0 ������� �����
 
 bool bExtCmdGetData;
+#ifdef OLD_ALGORITHM
 struct SET_OF_PRESETS SetOfPresets;
+#endif
 uint16_t bPeriodicStart = 0;
 extern bool bAPSPrinted;
 //-----------------------------------------------------------------------------
-__interrupt void INT_TIMER1_1MS_ISR(void) //1�� ���������� ������� �������
+__interrupt void INT_TIMER1_1MS_ISR(void) //1мс глобальный счетчик времени
 {
     Now++;
-    wc.wasADCInt = true;
    //Interrupt_clearACKGroup(INTERRUPT_ACK_GROUP1);
 }
 //-----------------------------------------------------------------------------
@@ -127,7 +127,7 @@ uint64_t GetNow(void)
     return t;
 }
 //-----------------------------------------------------------------------------
-/*__interrupt void INT_TIMER_US_ISR(void) //10�� ������2
+/*__interrupt void INT_TIMER_US_ISR(void) //10нс таймер2
 {
     CPUTimer_stopTimer(TIMER_US_BASE);
 }*/
@@ -147,8 +147,25 @@ uint16_t GetWorkType(uint32_t signature)
     return worktype;
 }
 //-----------------------------------------------------------------------------
-uint16_t CheckMetroData(void) //1=ok 0=������
+void ApplyMetrologyRotation(void)
 {
+#ifndef OLD_ALGORITHM
+    gEmulRotateSpeed = Metro.RotSpeed;
+    gEmulRotateMode = Metro.RotSpeed ? 1 : 0;
+#endif
+}
+
+uint16_t CheckMetroData(void) //1=ok 0=ошибка
+{
+#ifndef OLD_ALGORITHM
+    if(Metro.RotSpeed > 1)
+        return 0;
+    if(GetWorkType(Metro.signature) == TYPE_CARTOGRAPH)
+    {
+        if(Metro.N_sector_meas < 16 || Metro.N_sector_meas > GetMaxSectorMeasurements(CYCLE_ACTIVE_QUANTA, MIN_SECTOR_GAP_QUANTA))
+            return 0;
+    }
+#endif
     if(Settings->MA_WINDOW_SIZE > 64 || Settings->MA_WINDOW_SIZE < 4)
         return 0;
     if(Settings->MLD_WINDOW_SIZE > 64 || Settings->MLD_WINDOW_SIZE < 4)
@@ -157,24 +174,14 @@ uint16_t CheckMetroData(void) //1=ok 0=������
         return 0;
     if(Settings->K > 256 || Settings->K < 4)
         return 0;
-    if(Settings->auto_delta > 1)
-        return 0;
-    if(Settings->INTERRUPT_BY_ANGLE_PATH > 1)
-        return 0;
     if(Settings->W_MIN < 0 || Settings->W_MIN > 50000)
-        return 0;
-    if(Settings->W_MAX < 0 || Settings->W_MAX > 50000)
         return 0;
     if(Settings->K_predict < 0 || Settings->K_predict > 100)
         return 0;
-    if(Settings->APS_DELTA < 0 || Settings->APS_DELTA > PI)
-        return 0;
     if(Settings->history_angle < 0 || Settings->history_angle > PI)
         return 0;
-    if(Settings->K_delta < 0 || Settings->K_delta > 100)
-        return 0;
 
-    if(((Metro.select_key >> 24) & 0x0003) == 0) //����� ������
+    if(((Metro.select_key >> 24) & 0x0003) == 0) //флаги частот
         return 0;
     if(Metro.F[0]>1000)
         return 0;
@@ -182,7 +189,7 @@ uint16_t CheckMetroData(void) //1=ok 0=������
         return 0;
 
     uint32_t worktype = GetWorkType(Metro.signature);
-    if(worktype != TYPE_CARTOGRAPH && worktype != TYPE_LWD_4TX ) //�������������� ���? TYPE_CARTOGRAPH=351 TYPE_LWD_4TX=349
+    if(worktype != TYPE_CARTOGRAPH && worktype != TYPE_LWD_4TX ) //поддерживаемый тип? TYPE_CARTOGRAPH=351 TYPE_LWD_4TX=349
         return 0;
 
     for(uint16_t i=0; i<4; i++)
@@ -271,15 +278,16 @@ void DefaultMetro(void)
     Settings->MLD_WINDOW_SIZE = 32;
     Settings->N = 128;
     Settings->K = 128;
-    Settings->auto_delta = 1;
-    Settings->INTERRUPT_BY_ANGLE_PATH = 0;
     Settings->W_MIN = 0;
-    Settings->W_MAX = 20.0;
     Settings->K_predict = 0.5;
-    Settings->APS_DELTA = PI/360.0;
     Settings->history_angle = (20.0*PI)/360.0;
-    Settings->K_delta = 2.5;
 
+    Metro.MinRotSpeed = 20; // об/мин - порог направленного цикла
+    Metro.N_sector_meas = 16; // секторальных измерений по умолчанию
+#ifndef OLD_ALGORITHM
+    Metro.RotSpeed = 0;
+    ApplyMetrologyRotation();
+#endif
     Metro.signature = 512351001;
     gWorkType = GetWorkType(Metro.signature);
     //Metro.L  10...5000
@@ -298,6 +306,8 @@ void main(void)
     Interrupt_initModule();
     Interrupt_initVectorTable();
 	Board_init();
+	CPUTimer_reloadTimerCounter(TIMER_US_BASE); // free-running us chronometer
+	CPUTimer_startTimer(TIMER_US_BASE);
 	GPIO_setPadConfig(43, GPIO_PIN_TYPE_PULLUP); //gpio43
 	GPIO_setPadConfig(62, GPIO_PIN_TYPE_PULLUP); //gpio62
 
@@ -337,10 +347,15 @@ void main(void)
 	}
 	gWorkType = GetWorkType(Metro.signature);
 
+#ifdef OLD_ALGORITHM
 	FLASH_ReadSetOfPresets(&SetOfPresets);
 	//uint32_t profile = (Metro.signature & 0x000FFFFF)/1000;
 	uint32_t profile = ((Metro.signature)/1000)%1000;
+#ifdef EMU_ROTATION_PROFILE
+	gEmulRotateMode = 1; // TEMP hardcode: emulate rotation always on
+#else
 	gEmulRotateSpeed = (SetOfPresets.DebugSession >> 8)&0xFF;
+#endif
 	if((SetOfPresets.DebugSession & 0x00FF) > 1)
 	{
 	    if(profile == PROFILE_CARTOGRAPH_RAW)
@@ -350,26 +365,31 @@ void main(void)
 
 	   GPIO_writePin(led3, 1);
 	}
+#ifndef EMU_ROTATION_PROFILE
 	if(gEmulRotateSpeed > 200)
     {
        gEmulRotateSpeed = 0;
        GPIO_writePin(led3, 1);
     }
+#endif
+#else
+    ApplyMetrologyRotation();
+#endif
 
-	if(SetOfPresets.MinRotSpeed > 60000) //todo �������� �������� ��� ��������
+	// MinRotSpeed переехал в метрологию; TBTIndex удалён вместе с расписанием оборотов
+	if(Metro.MinRotSpeed > 60000)
 	{
-	   SetOfPresets.MinRotSpeed = 20;
+	   Metro.MinRotSpeed = 20;
+	   GPIO_writePin(led3, 1);
+	}
+	if(Metro.N_sector_meas < 16 || Metro.N_sector_meas > GetMaxSectorMeasurements(CYCLE_ACTIVE_QUANTA, MIN_SECTOR_GAP_QUANTA))
+	{
+	   Metro.N_sector_meas = 16;
 	   GPIO_writePin(led3, 1);
 	}
 
-	if(SetOfPresets.TBTIndex > 2)
-	{
-	   SetOfPresets.TBTIndex = 0;
-	   GPIO_writePin(led3, 1);
-	}
 
-
-	//������� ���� ��� ������ ��� ���� �!!!!!!!!!!!
+	//считаем коэф для аппрох для всех К!!!!!!!!!!!
 	    for(int i = 0; i < 130; i++){
 	        S_X(S_x[i], i);
 	    }
@@ -383,16 +403,16 @@ void main(void)
 
 	CAN_enableController(CAN_A_BASE);
 	CAN_disableRetry(CAN_A_BASE);
-	//0x100 - �����������������
-	//0x101 - ������ ������ � ����������
-    //0x200...0x20f - ������
-	//0x210 - CRC � ������
+	//0x100 - широковещательная
+	//0x101 - запрос данных с приемников
+    //0x200...0x20f - данные
+	//0x210 - CRC и режимы
     for(int i=0; i<24; i++)
     {
         CAN_setupMessageObject(CAN_A_BASE, 3+i, 0x200+i, CAN_MSG_FRAME_STD, CAN_MSG_OBJ_TYPE_RX, 0, 0, 8); //3-26
     }
     CAN_setupMessageObject(CAN_A_BASE, 32, 0x21E, CAN_MSG_FRAME_STD, CAN_MSG_OBJ_TYPE_RX, 0, CAN_MSG_OBJ_RX_INT_ENABLE, 8); //32
-    //��� �������� ������ ������ �������
+    //для передачи данных внутри прибора
     CAN_setupMessageObject(CAN_A_BASE, 31, 0x21F, CAN_MSG_FRAME_STD, CAN_MSG_OBJ_TYPE_TX, 0, CAN_MSG_OBJ_TX_INT_ENABLE, 8); //31
 	EINT;
 	ERTM;
@@ -401,10 +421,10 @@ void main(void)
 
 	while(1)
 	{
-        ParseDebugCmd(); //���������� ������� �� Bluetooth
+        ParseDebugCmd(); //отладочные команды из Bluetooth
         ParseExtCmd();
 
-        rc = SCI_getRxStatus(SCIC_BASE); //��������� ������ �����
+        rc = SCI_getRxStatus(SCIC_BASE); //обработка ошибок связи
         if(rc & (SCI_RXSTATUS_PARITY|SCI_RXSTATUS_OVERRUN|SCI_RXSTATUS_FRAMING|SCI_RXSTATUS_BREAK)) //0x3c
         {
             SCI_performSoftwareReset(SCIC_BASE);
@@ -412,7 +432,7 @@ void main(void)
             delay_ms(50);
         }
 
-        rc = SCI_getRxStatus(SCIA_BASE); //��������� ������ �����
+        rc = SCI_getRxStatus(SCIA_BASE); //обработка ошибок связи
         if(rc & (SCI_RXSTATUS_PARITY|SCI_RXSTATUS_OVERRUN|SCI_RXSTATUS_FRAMING|SCI_RXSTATUS_BREAK)) //0x3c
         {
             SCI_performSoftwareReset(SCIA_BASE);
@@ -427,10 +447,6 @@ void main(void)
         {
             PrintDebugInfo();
             TimePrint = GetNow() + 50;
-        }
-        if(apsMMode == APS_COMPLETE && uPm == PRINT_APS)
-        {
-           PrintDebugInfo();
         }
 
         if(GetNow() > TimeCmd && bPeriodicStart)
