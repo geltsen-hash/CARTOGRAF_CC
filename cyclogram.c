@@ -258,6 +258,7 @@ void WorkCyclogram()
 #ifndef EMUL
                             CAN_Send_Broadcast();
                             wc.currSubState = DMCSS_PreparingData;
+                            wc.rxPrepT0 = CPUTimer_getTimerCount(TIMER_US_BASE);
 #else
                             wc.currSubState = DMCSS_GettingData;
 #endif
@@ -298,6 +299,7 @@ void WorkCyclogram()
 #ifndef EMUL
                             CAN_Send_Broadcast();
                             wc.currSubState = DMCSS_PreparingData;
+                            wc.rxPrepT0 = CPUTimer_getTimerCount(TIMER_US_BASE);
 #else
                             wc.currSubState = DMCSS_GettingData;
 #endif
