@@ -11,6 +11,7 @@
 #include "device.h"
 #include "board.h"
 #include "uart.h"
+#include "flash_bridge.h"
 #include <stdio.h>
 #include "string.h"
 
@@ -314,6 +315,11 @@ __interrupt void INT_CAN_A_0_ISR(void)
         //gCANPktCount = 0; //начало приема 16 пакетов
         CAN_clearInterruptStatus(CANA_BASE, 2);//1
         gCANError = 0;
+    }
+    else if(status == 30) //кадр 0x220 - ответ bootloader'а приемника (мост прошивки)
+    {
+        FlashBridge_OnCanRx();
+        CAN_clearInterruptStatus(CANA_BASE, 30);
     }
     else if(status == 32) //принят последний пакет с информацией
     {

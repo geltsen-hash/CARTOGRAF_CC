@@ -57,6 +57,7 @@
 #include "spil3gd20.h"
 #include "spiADXL355.h"
 #include "uart.h"
+#include "flash_bridge.h"
 #include <stdio.h>
 #include <math.h>
 #include "math_angles.h"
@@ -414,6 +415,7 @@ void main(void)
     CAN_setupMessageObject(CAN_A_BASE, 32, 0x21E, CAN_MSG_FRAME_STD, CAN_MSG_OBJ_TYPE_RX, 0, CAN_MSG_OBJ_RX_INT_ENABLE, 8); //32
     //для передачи данных внутри прибора
     CAN_setupMessageObject(CAN_A_BASE, 31, 0x21F, CAN_MSG_FRAME_STD, CAN_MSG_OBJ_TYPE_TX, 0, CAN_MSG_OBJ_TX_INT_ENABLE, 8); //31
+    FlashBridge_Init(); //mailbox 29: TX 0x102, mailbox 30: RX 0x220 (мост прошивки DIRECT_RX)
 	EINT;
 	ERTM;
 
@@ -440,8 +442,10 @@ void main(void)
             delay_ms(50);
         }
 
-        if(controller_state == STATE_NORMAL)
+        if(controller_state == STATE_NORMAL && !gFlashBridgeActive)
             WorkCyclogram();
+
+        FlashBridge_Tick(); //таймаут самовыхода из режима моста прошивки
 
         if(GetNow() > TimePrint)
         {
@@ -449,7 +453,7 @@ void main(void)
             TimePrint = GetNow() + 50;
         }
 
-        if(GetNow() > TimeCmd && bPeriodicStart)
+        if(GetNow() > TimeCmd && bPeriodicStart && !gFlashBridgeActive)
         {
            TimeCmd = GetNow() + 2000;
            TOneWorkCycle_Create();

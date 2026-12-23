@@ -3,6 +3,7 @@
 #include "device.h"
 #include "board.h"
 #include "uart.h"
+#include "flash_bridge.h"
 #include <stdio.h>
 #include "CRC16ModBus.h"
 #include <string.h>
@@ -738,6 +739,14 @@ void ParseExtCmd()
             memset(&GPData, 0x00, sizeof(GPData));
             frame = 1;
             delay_ms(100);
+        }
+        else if(UartCmdExt.buf[0] == EXT_CMD_PASSTHROUGH)
+        {
+            if(!FlashBridge_OnUartPacket()) //пакет не наш/битый
+            {
+                gErrorCnt++;
+                GPIO_writePin(led3, 1);
+            }
         }
         else if(UartCmdExt.buf[0] == EXT_CMD_SET_ZERO)
         {
