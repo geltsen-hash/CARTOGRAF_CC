@@ -18,7 +18,7 @@
 struct TUartCMD UartCmd; //BT
 struct TUartCMD UartCmdExt; //EXT
 
-uint64_t gPktTimeEXT = 0;
+uint32_t gPktTimeEXT = 0;
 volatile uint16_t gExtPktsRq = 0;
 volatile uint16_t gExtPktsAns = 0;
 volatile uint16_t gErrorCnt = 0;
@@ -70,7 +70,7 @@ __interrupt void INT_UartBT_RX_ISR(void) //SCI A
    static int idx = 0;
    volatile char dummy;
 
-   static uint64_t pktTimeBT = 0;
+   static uint32_t pktTimeBT = 0;
 
    if((GetNow() - pktTimeBT) > 5)
    {
@@ -139,7 +139,7 @@ __interrupt void INT_UartExt_RX_ISR(void) //SCI C
 volatile static int16_t len=0, idx=0;
 volatile uint16_t dummy=0;
 
-    if(GetNow() > gPktTimeEXT + 5)
+    if((uint32_t)(GetNow() - gPktTimeEXT) > 5)
     {
         memset(RxBufferExt, 0x00, UART_BUF_SIZE);
         idx = 0;

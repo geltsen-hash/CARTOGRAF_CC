@@ -73,7 +73,7 @@ const uint16_t bootflag[8] = {0,};
 volatile uint32_t gEmuLastDtUs=0;
 volatile int16_t gEmuCurRpmX100=0;
 volatile uint32_t gEmuAccMs=0;
-volatile uint64_t Now = 0;
+volatile uint32_t Now = 0; // мс от включения; 32 бита читаются одной командой (атомарно), сравнения - только через разность
 uint32_t timeout; //для i2c
 uint16_t gWorkType;
 
@@ -103,14 +103,12 @@ boolean bAPS2MTF_C = false; //выдача в CAN MTF_C вместо AZM
 boolean continue_aps = false;
 
 uint16_t gQuantumCntr = 0; //счетчик квантов (биты 9-12 командного слова broadcast)
-uint16_t gEmulRotateSpeed = 0;
-uint16_t gEmulRotateMode = 0; // ТРЕБУЕТСЯ КОММЕНТАРИЙ: 0=off, 1=speed profile table, 2=const ROTATE // ��/���; >0 ��������, =0 ������� �����
+uint16_t gEmulRotateMode = 0; // эмуляция вращения: 0 - боевой режим, 1 - табличный профиль скорости (emu_speed_profile.h); включается метрологией RotSpeed
 
 bool bExtCmdGetData;
 #ifdef OLD_ALGORITHM
 struct SET_OF_PRESETS SetOfPresets;
 #endif
-uint16_t bPeriodicStart = 0;
 extern bool bAPSPrinted;
 //-----------------------------------------------------------------------------
 __interrupt void INT_TIMER1_1MS_ISR(void) //1мс глобальный счетчик времени
@@ -119,13 +117,9 @@ __interrupt void INT_TIMER1_1MS_ISR(void) //1мс глобальный счет�
    //Interrupt_clearACKGroup(INTERRUPT_ACK_GROUP1);
 }
 //-----------------------------------------------------------------------------
-uint64_t GetNow(void)
+uint32_t GetNow(void)
 {
-    uint64_t t;
-    DINT;
-    t = Now;
-    EINT;
-    return t;
+    return Now;
 }
 //-----------------------------------------------------------------------------
 /*__interrupt void INT_TIMER_US_ISR(void) //10нс таймер2
@@ -151,7 +145,6 @@ uint16_t GetWorkType(uint32_t signature)
 void ApplyMetrologyRotation(void)
 {
 #ifndef OLD_ALGORITHM
-    gEmulRotateSpeed = Metro.RotSpeed;
     gEmulRotateMode = Metro.RotSpeed ? 1 : 0;
 #endif
 }
@@ -327,8 +320,7 @@ void main(void)
 
 	//while(1){ test(); };
 
-	uint64_t TimeCmd = 0;
-	uint64_t TimePrint = 0;
+	uint32_t TimePrint = 0;
 	controller_state = STATE_IDLE;
 	wc.currSubState = DMCSS_DONE; //1.12.2025
 	ReadCal();
@@ -352,11 +344,7 @@ void main(void)
 	FLASH_ReadSetOfPresets(&SetOfPresets);
 	//uint32_t profile = (Metro.signature & 0x000FFFFF)/1000;
 	uint32_t profile = ((Metro.signature)/1000)%1000;
-#ifdef EMU_ROTATION_PROFILE
 	gEmulRotateMode = 1; // TEMP hardcode: emulate rotation always on
-#else
-	gEmulRotateSpeed = (SetOfPresets.DebugSession >> 8)&0xFF;
-#endif
 	if((SetOfPresets.DebugSession & 0x00FF) > 1)
 	{
 	    if(profile == PROFILE_CARTOGRAPH_RAW)
@@ -366,13 +354,6 @@ void main(void)
 
 	   GPIO_writePin(led3, 1);
 	}
-#ifndef EMU_ROTATION_PROFILE
-	if(gEmulRotateSpeed > 200)
-    {
-       gEmulRotateSpeed = 0;
-       GPIO_writePin(led3, 1);
-    }
-#endif
 #else
     ApplyMetrologyRotation();
 #endif
@@ -447,18 +428,10 @@ void main(void)
 
         FlashBridge_Tick(); //таймаут самовыхода из режима моста прошивки
 
-        if(GetNow() > TimePrint)
+        if((int32_t)(GetNow() - TimePrint) > 0)
         {
             PrintDebugInfo();
             TimePrint = GetNow() + 50;
-        }
-
-        if(GetNow() > TimeCmd && bPeriodicStart && !gFlashBridgeActive)
-        {
-           TimeCmd = GetNow() + 2000;
-           TOneWorkCycle_Create();
-           bExtCmdGetData = true;
-           GPIO_writePin(led2, 0);
         }
 
 	}//end main loop

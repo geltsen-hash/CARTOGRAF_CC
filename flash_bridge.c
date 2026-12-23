@@ -28,8 +28,8 @@ typedef enum
 
 static EFBridgeState fbState = FBS_IDLE;
 static uint16_t fbTarget = 0;
-static uint64_t fbLastActivity = 0;      // GetNow(), мс
-static uint64_t fbRespT0 = 0;
+static uint32_t fbLastActivity = 0;      // GetNow(), мс
+static uint32_t fbRespT0 = 0;
 
 // сборка ответа bootloader'а
 #define FB_RXQ 16 // глубина кольцевой очереди кадров 0x220 (быстрые серии кадров)

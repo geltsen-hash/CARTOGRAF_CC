@@ -24,7 +24,7 @@ struct TUartCMD
     bool ready; // =1 -> команда принята и ждет обработки, по окончанию обработки уст = 0
 };
 
-extern uint64_t cmdTime;
+
 extern  struct TUartCMD UartCmd;
 
 #endif /* UART_H_ */

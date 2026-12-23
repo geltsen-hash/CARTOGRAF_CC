@@ -76,6 +76,9 @@ void CAN_Send_Broadcast()
     if(wc.bFinishFlag)
         cmd |=(1<<13);//finish
 
+    if(gEmulRotateMode != 0)
+        cmd |= (1<<14);//1 - эмуляция вращения (угол синтетический), 0 - боевой режим
+
     //broadcast angle 0..3600 = 0.1deg units (MTF_deg 0..360)
     angle_deg_x10 = (uint16_t)(MTF_deg*10.0f + 0.5f);
     if(angle_deg_x10 > 3599) angle_deg_x10 = 0;

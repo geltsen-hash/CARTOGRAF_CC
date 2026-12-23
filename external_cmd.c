@@ -25,17 +25,6 @@ enum
     EXT_CMD_SET_WORKTYPE = 0x19,
     EXT_CMD_SET_ZERO = 0x1A
 };
-struct SERVICE { //16
-   uint16_t CmdCode; // 0x1111
-   uint16_t bPeriodicStart;
-   uint16_t Speed; // об/мин
-   uint16_t SkipSector; //побитно: LSB=сектор0 MSB=сектор15, 1=пропуск 0=нет пропуска
-   //uint64_t dummy64; //не исп
-   float MTF;
-   float dummy;
-};
-struct SERVICE svc;
-extern uint16_t bPeriodicStart;
 extern struct Vec GBuff, MBuff, WBuff; //для печати
 struct TGMW GMW;
 
@@ -524,11 +513,7 @@ void ParseExtCmd()
                 PackBuffer((uint16_t*)(&(UartCmdExt.buf[3])), (uint16_t*)(&SetOfPresets), sizeof(struct SET_OF_PRESETS));
                 SetOfPresets.Signature = 0x5AA5; //todo: сигнатура всегда одинакова
                 FLASH_WriteSetOfPresets(&SetOfPresets);
-#ifdef EMU_ROTATION_PROFILE
                 gEmulRotateMode = 1; // TEMP hardcode: emulate rotation always on
-            #else
-                gEmulRotateSpeed = (SetOfPresets.DebugSession >> 8)&0xFF;
-#endif
                 ticket[0] = EXT_CMD_SERVICE;
                 ticket[1] = 5;
                 ticket[2] = 0;
@@ -539,27 +524,7 @@ void ParseExtCmd()
             }
             else
 #endif
-            if(UartCmdExt.buf[3] == 0x11 && UartCmdExt.buf[4] == 0x11) //без сохранения
-            {
-                PackBuffer((uint16_t*)(&(UartCmdExt.buf[3])), (uint16_t*)(&svc), sizeof(struct SERVICE));
-#ifdef EMU_ROTATION_PROFILE
-                gEmulRotateMode = 2;
-#endif
-                gEmulRotateSpeed = svc.Speed;
-                if(gEmulRotateSpeed > 5000)
-                    gEmulRotateSpeed = 5000;
-
-                bPeriodicStart = svc.bPeriodicStart;
-
-                ticket[0] = EXT_CMD_SERVICE;
-                ticket[1] = 5;
-                ticket[2] = 0;
-                crc = CRC16(ticket, 3);
-                ticket[4] = crc&0xFF;
-                ticket[3] = (crc>>8)&0xFF;
-                SendData16Ext(ticket, 5);
-            }
-            else if(UartCmdExt.buf[3] == 0x11 && UartCmdExt.buf[4] == 0x00) //W ZERO
+            if(UartCmdExt.buf[3] == 0x11 && UartCmdExt.buf[4] == 0x00) //W ZERO
             {
                 W_offset_sens.offset.X = W_raw.X;
                 W_offset_sens.offset.Y = W_raw.Y;

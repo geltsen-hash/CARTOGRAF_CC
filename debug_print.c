@@ -59,19 +59,6 @@ void ParseDebugCmd(void)
             {
                 bAPS2MTF_C = true;
             }
-            else if(UartCmd.buf[0] == 'R' && UartCmd.buf[1] == 'O' && UartCmd.buf[2] == 'T' && UartCmd.buf[3] == 'A' && UartCmd.buf[4] == 'T'&& UartCmd.buf[5] == 'E') //
-            {
-                if(1 == sscanf(UartCmd.buf, "ROTATE %d", &gEmulRotateSpeed))
-                {
-#ifdef EMU_ROTATION_PROFILE
-                   gEmulRotateMode = (gEmulRotateSpeed > 0) ? 2 : 0;
-#endif
-                   if(gEmulRotateSpeed > 5000)
-                       gEmulRotateSpeed = 5000;
-                }
-                sprintf(str, "ROTATE:%d\r\n", gEmulRotateSpeed);
-                SendString(str);
-            }
             else if(UartCmd.buf[0] == 'C' && UartCmd.buf[1] == 'A' && UartCmd.buf[2] == 'L' && UartCmd.buf[3] == 'G') //CALG
             {
                if(12 == sscanf(UartCmd.buf, "CALG%f %f %f %f %f %f %f %f %f %f %f %f", &(G_offset_sens.offset.X), &(G_offset_sens.offset.Y),&(G_offset_sens.offset.Z),

@@ -71,7 +71,7 @@ int MLD_WINDOW_SIZE ; //окно CЛО
 int delta; //добавляется 1, если угловое расстояние до следующего индекса мало
 
 
-uint64_t CORRECTION_TIME = 2000; //время без движения, по истечении которого применяется коррекция MTF = GTF (мс)
+uint32_t CORRECTION_TIME = 2000; //время без движения, по истечении которого применяется коррекция MTF = GTF (мс)
 
 volatile float fMTFIntrvalBegin, fMTFIntervalEnd; //начало и конец "вилки MTF"
 
@@ -166,7 +166,7 @@ float MA_delay = 0;
 
 
 
-volatile uint64_t NextCorrTime = 0;
+volatile uint32_t NextCorrTime = 0;
 
 
 
@@ -371,11 +371,7 @@ static uint16_t i_filter = 0;
 
 
 
-       #ifdef EMU_ROTATION_PROFILE
-
        float emu_rpm = 0.0f;
-
-       float emu_dt_ms = 0.0f;
 
        static uint32_t emuPrevUs = 0;
 
@@ -384,8 +380,6 @@ static uint16_t i_filter = 0;
            uint32_t emuNowUs = CPUTimer_getTimerCount(TIMER_US_BASE); /* free-running ~1MHz, no masking */
 
            if(emuPrevUs == 0) emuPrevUs = emuNowUs;
-
-           emu_dt_ms = (float)(emuPrevUs - emuNowUs) / 1000.0f;
 
            gEmuLastDtUs = emuPrevUs - emuNowUs;
 
@@ -397,8 +391,6 @@ static uint16_t i_filter = 0;
 
        if(gEmulRotateMode == 1)      emu_rpm = (float)EmuProfileCurRpmX100()/100.0f;
 
-       else if(gEmulRotateMode == 2) emu_rpm = (float)gEmulRotateSpeed;
-
        if(gEmulRotateMode != 0) //EMU
 
        {
@@ -406,20 +398,6 @@ static uint16_t i_filter = 0;
            Wg = -(PI*emu_rpm/30.0);
 
        }
-
-#else
-
-       if(gEmulRotateSpeed > 0)
-
- // ТРЕБУЕТСЯ КОММЕНТАРИЙ: ��������
-
-       {
-
-           Wg = -(PI*gEmulRotateSpeed/30.0);
-
-       }
-
-#endif
 
        else // ТРЕБУЕТСЯ КОММЕНТАРИЙ: ������
 
@@ -589,15 +567,7 @@ static uint16_t i_filter = 0;
 
 
 
-#ifdef EMU_ROTATION_PROFILE
-
        if(gEmulRotateMode != 0)//
-
-#else
-
-       if(gEmulRotateSpeed > 0)//
-
-#endif
 
        if(1)// ТРЕБУЕТСЯ КОММЕНТАРИЙ: ��������
 
@@ -615,7 +585,7 @@ static uint16_t i_filter = 0;
 
        // ТРЕБУЕТСЯ КОММЕНТАРИЙ: �� �������
 
-       if(!bIsMoving && (GetNow() > NextCorrTime))
+       if(!bIsMoving && ((int32_t)(GetNow() - NextCorrTime) > 0))
 
        {
 
@@ -643,8 +613,6 @@ static uint16_t i_filter = 0;
 
 
 
-#ifdef EMU_ROTATION_PROFILE
-
        if(gEmulRotateMode == 1) //табличный профиль: один вызов ISR = один квант 1.25 мс
 
        {
@@ -656,26 +624,6 @@ static uint16_t i_filter = 0;
          MTF = MTF-(((float)EmuProfileStepQuantum()*PI)/2400000.0f);
 
        }
-
-       else if(gEmulRotateMode == 2) //ROTATE: константная скорость по реальному времени
-
-       {
-
-         MTF = MTF-((emu_rpm*PI*emu_dt_ms)/30000.0f);
-
-       }
-
-#else
-
-       if(gEmulRotateSpeed > 0) //todo: ROTATE
-
-       {
-
-         MTF = MTF-((gEmulRotateSpeed*PI)/(30.0*SENSOR_SAMPLE_RATE_HZ));
-
-       }
-
-#endif
 
        else
 

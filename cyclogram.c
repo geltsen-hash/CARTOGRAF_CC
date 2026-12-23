@@ -309,7 +309,7 @@ void WorkCyclogram()
             }//endif wc.timeUnitCounter>=wc.allTimeUnits
           }//endif wasadcint
     // Если вышло время максимальной длительности цикла, то вываливаемся:
-    if((wc.cycleStartTime_ms + MAX_CYCLE_TIME_MS) <= GetNow())
+    if((uint32_t)(GetNow() - wc.cycleStartTime_ms) >= CYCLE_ACTIVE_MS)
     {
       // Здесь собственно вываливаемся на обработку:
       // Посылаем команду на окончание цикла:

@@ -206,11 +206,7 @@ void FLASH_ReadSetOfPresets(struct SET_OF_PRESETS *pSetOfPresets)
             break;
         }
     }
-#ifdef EMU_ROTATION_PROFILE
     gEmulRotateMode = 1; // TEMP hardcode: emulate rotation always on
-#else
-    gEmulRotateSpeed = (SetOfPresets.DebugSession >> 8)&0xFF;
-#endif
 }
 //------------------------------------------------------------------------------------
 #pragma CODE_SECTION(FLASH_WriteSetOfPresets, ramFuncSection);

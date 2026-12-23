@@ -14,9 +14,6 @@
 #include "F021_F2837xS_C28x.h"
 #include <stdio.h>
 
-/* New algorithm: table-driven rotation-speed profile (stick-slip).
-   Undefine to restore the old constant-speed gEmulRotateSpeed emulation. */
-#define EMU_ROTATION_PROFILE
 #include <stdint.h>
 #include <stdbool.h>
 #include <math.h>
@@ -28,8 +25,8 @@
 
 #define PI 3.14159265359
 
-extern volatile uint64_t Now;
-uint64_t GetNow(void);
+extern volatile uint32_t Now;
+uint32_t GetNow(void);
 
 extern uint16_t gWorkType;
 
@@ -72,10 +69,9 @@ extern uint16_t T_active_q, N_sector_meas, Gap_units;
 extern uint16_t gAngleLog[6][16];
 extern uint8_t  gWgLog[48];
 extern uint32_t RX_TIMEOUT_US;
-extern uint16_t gEmulRotateSpeed;
-extern uint16_t gEmulRotateMode; /* 0=off, 1=speed-profile table, 2=const speed (ROTATE) */
+extern uint16_t gEmulRotateMode; /* 0=боевой режим, 1=эмуляция по табличному профилю скорости (из метрологии RotSpeed) */
 extern float gWlim;
-extern uint64_t CORRECTION_TIME;
+extern uint32_t CORRECTION_TIME;
 
 extern volatile uint16_t gExtPktsRq;
 extern volatile uint16_t gExtPktsAns;
@@ -150,7 +146,7 @@ static inline bool IsRawMode(void)
 }
 
 extern bool bExtCmdGetData;
-extern uint64_t gPktTimeEXT;
+extern uint32_t gPktTimeEXT;
 struct TUartCMD;
 extern struct TUartCMD UartCmd;
 extern struct TUartCMD UartCmdExt;

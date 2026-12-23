@@ -18,6 +18,7 @@
 #define MIN_SECTOR_GAP_QUANTA 0
 #define MAX_SECTOR_MEASUREMENTS 48
 #define CYCLE_ACTIVE_QUANTA (MAX_CYCLE_TIME_MS - CYCLE_OVERHEAD_QUANTA)
+#define CYCLE_ACTIVE_MS ((CYCLE_ACTIVE_QUANTA * 5U) / 4U) // активная часть в мс (квант 1.25 мс): аварийный предел излучения
 
 #if TX_SLOT_QUANTA == 0 || N_DIR_TX == 0
 #error Invalid transmitter slot configuration
@@ -65,7 +66,7 @@ typedef enum TFREQ_MODE
 } FMode;
 
 #define SECTORS_COUNT 16
-#define RX_PREPARETIME_US 6000
+#define RX_PREPARETIME_US 10000 // МНК DIRECT_RX (TMU) при N=48 = 5.8 мс + запас
 
 //================== Взаимное расположение (ось z - ось прибора, точка отсчета z=0) ==================
 // Каноническое описание: <корень репозитория>/геометрия картографа.txt
