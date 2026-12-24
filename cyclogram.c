@@ -38,6 +38,9 @@ uint8_t  gWgLog[48];                        // Wg, об/мин, по серия�
 // маппинг слотов 0..3 направленных приемников на номера передатчиков
 static const uint16_t DirRx_TxMap[2][4] = {{1,2,4,5},{1,2,3,5}}; // Rzx1, Rzx2
 struct TOneWorkCycle wc;
+struct CycleTiming gCycleTiming;
+struct CycleTiming gCycleTimingLog[CYCLE_TIMING_SAMPLES];
+uint32_t gCycleTimingSeq;
 /*const uint16_t constTx_undirect[6] = {1,2,3,4,5,7};
 const uint16_t constTxWorkTime[7] = {4,4,4,8,8,4,0};*/
 
@@ -161,6 +164,7 @@ void WorkCyclogram()
         wc.burstCounter = 0;
         memset(gAngleLog, 0, sizeof(gAngleLog));
         memset(gWgLog, 0, sizeof(gWgLog));
+        T_active_q = IsRawMode() ? CYCLE_ACTIVE_QUANTA : CYCLE_NON_RAW_ACTIVE_QUANTA;
         N_sector_meas = Metro.N_sector_meas; // число серий из файла метрологии
         if(IsRawMode())
             N_sector_meas = 16; //режим Картограф+RAW - жестко 16 серий
@@ -309,7 +313,7 @@ void WorkCyclogram()
             }//endif wc.timeUnitCounter>=wc.allTimeUnits
           }//endif wasadcint
     // Если вышло время максимальной длительности цикла, то вываливаемся:
-    if((uint32_t)(GetNow() - wc.cycleStartTime_ms) >= CYCLE_ACTIVE_MS)
+    if((uint32_t)(GetNow() - wc.cycleStartTime_ms) >= ((uint32_t)T_active_q * 5U) / 4U)
     {
       // Здесь собственно вываливаемся на обработку:
       // Посылаем команду на окончание цикла:
@@ -337,6 +341,7 @@ void WorkCyclogram()
   }
   else if(wc.currSubState==DMCSS_GettingData)
   {
+      gCycleTiming.can_begin = CPUTimer_getTimerCount(TIMER_US_BASE);
       memset(&AllData[bFreq], 0x00, sizeof(struct ALLDATA));
       memset(&AllRxDataRAW, 0x00, sizeof(AllRxDataRAW));
       memset(&GPData, 0x00, sizeof(GPData));
@@ -652,6 +657,9 @@ void WorkCyclogram()
 
 
 #endif
+      gCycleTiming.can_end = CPUTimer_getTimerCount(TIMER_US_BASE);
+      gCycleTiming.diag = gCANDiag;
+      gCycleTiming.frame = AllData[bFreq].frame;
       AllData[bFreq].signature = Metro.signature;
       AllData[bFreq].INC.Aps = MTF_deg;
       AllData[bFreq].INC.Azm = angle_azm_deg;
@@ -678,6 +686,7 @@ void WorkCyclogram()
       calc_geo_signal_smt(&Metro, &AllData[bFreq], bFreq);
       //---------------------------------------------
       OutCompressedData(&AllData[0], &Metro);
+      gCycleTiming.ready = CPUTimer_getTimerCount(TIMER_US_BASE);
 
       if(gWorkType == TYPE_CARTOGRAPH)
       {

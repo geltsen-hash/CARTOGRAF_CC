@@ -180,6 +180,8 @@ volatile uint16_t dummy=0;
                     uint16_t copy_len = (len <= sizeof(UartCmdExt.buf)) ? len : sizeof(UartCmdExt.buf);
                     memcpy(UartCmdExt.buf, RxBufferExt, copy_len);
                     UartCmdExt.len = copy_len;
+                    if(UartCmdExt.buf[0] == 0x11)
+                        gCycleRequestUs = CPUTimer_getTimerCount(TIMER_US_BASE);
                     UartCmdExt.ready = true;
                     gExtPktsRq++;
                }

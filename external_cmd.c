@@ -10,6 +10,27 @@
 #include <stddef.h>
 
 uint16_t TxBufferExt[4096];
+volatile uint32_t gCycleRequestUs;
+static uint32_t timingUartSeq;
+static uint32_t timingUartBusy;
+
+void CycleTimingPollUart(void)
+{
+    if(timingUartSeq)
+    {
+        uint32_t now = CPUTimer_getTimerCount(TIMER_US_BASE);
+        struct CycleTiming *sample = &gCycleTimingLog[(timingUartSeq - 1UL) % CYCLE_TIMING_SAMPLES];
+        if(!SCI_isTransmitterBusy(SCIC_BASE) &&
+           (HWREGH(SCIC_BASE + SCI_O_CTL2) & SCI_CTL2_TXEMPTY))
+        {
+            sample->uart_end = CPUTimer_getTimerCount(TIMER_US_BASE);
+            sample->flags = 1UL | ((timingUartBusy - sample->uart_end) << 2);
+            timingUartSeq = 0;
+        }
+        else
+            timingUartBusy = now;
+    }
+}
 enum
 {
     EXT_CMD_GETDATA = 0x11,
@@ -23,7 +44,8 @@ enum
     EXT_CMD_SET_KEY = 0x17,
     EXT_CMD_ENTER_BOOTLOADER = 0x18,
     EXT_CMD_SET_WORKTYPE = 0x19,
-    EXT_CMD_SET_ZERO = 0x1A
+    EXT_CMD_SET_ZERO = 0x1A,
+    EXT_CMD_GET_TIMING = 0x1C
 };
 extern struct Vec GBuff, MBuff, WBuff; //для печати
 struct TGMW GMW;
@@ -89,6 +111,7 @@ void TransmitDataIncluded(uint16_t *pData, uint16_t words, uint16_t inccmdcode) 
 //------------------------------------------------------------------------------------
 void SendAllDataExt(struct ALLDATA *pAllData, struct raw_sector_data_all *pRawData)
 {
+    gCycleTiming.request = gCycleRequestUs;
     volatile int sz1, sz2;
     sz1 = sizeof(struct ALLDATA);
     //if(SetOfPresets.DebugSession)
@@ -145,9 +168,19 @@ void SendAllDataExt(struct ALLDATA *pAllData, struct raw_sector_data_all *pRawDa
     TxBufferExt[idx+1] = crc&0xFF;
     TxBufferExt[idx] = (crc>>8)&0xFF;
 
+    gCycleTiming.uart_begin = CPUTimer_getTimerCount(TIMER_US_BASE);
     for(int i=0;i<(idx+2);i++)
     {
         SCI_writeCharBlockingNonFIFO(SCIC_BASE, TxBufferExt[i]);
+    }
+    gCycleTiming.queued = CPUTimer_getTimerCount(TIMER_US_BASE);
+    gCycleTiming.bytes = len;
+    if(gCycleTiming.seq && gCycleTiming.finish && !(gCycleTiming.flags & 1UL))
+    {
+        gCycleTimingLog[(gCycleTiming.seq - 1UL) % CYCLE_TIMING_SAMPLES] = gCycleTiming;
+        timingUartSeq = gCycleTiming.seq;
+        timingUartBusy = gCycleTiming.queued;
+        gCycleTiming.flags = 1UL;
     }
 }
 //------------------------------------------------------------------------------------
@@ -359,6 +392,10 @@ void ParseExtCmd()
             TOneWorkCycle_Create();
             bExtCmdGetData = true;
             GPIO_writePin(led2, 0);
+        }
+        else if(UartCmdExt.buf[0] == EXT_CMD_GET_TIMING)
+        {
+            TransmitDataExt((uint16_t *)gCycleTimingLog, sizeof(gCycleTimingLog), EXT_CMD_GET_TIMING);
         }
         else if(UartCmdExt.buf[0] == EXT_CMD_SET_METRO)
         {

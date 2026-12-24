@@ -60,6 +60,20 @@ void CAN_Send_Broadcast()
     uint16_t data[8];
     uint16_t angle_deg_x10;
 
+    if(!wc.bFinishFlag && wc.currTx == 0)
+    {
+        memset(&gCycleTiming, 0, sizeof(gCycleTiming));
+        gCycleTiming.seq = ++gCycleTimingSeq;
+        gCycleTiming.start = CPUTimer_getTimerCount(TIMER_US_BASE);
+        gCycleTiming.freq = wc.currFreq;
+        gCycleTiming.mode = (wc.isDirectCycle ? 1UL : 0UL) | (IsRawMode() ? 2UL : 0UL);
+    }
+    if(wc.bFinishFlag)
+    {
+        gCycleTiming.finish = CPUTimer_getTimerCount(TIMER_US_BASE);
+        gCycleTiming.series = wc.isDirectCycle ? N_sector_meas : 1U;
+    }
+
     if(wc.currFreq>=1000)
     {
         cmd |= (1<<1);//freq

@@ -406,6 +406,7 @@ void main(void)
 	{
         ParseDebugCmd(); //отладочные команды из Bluetooth
         ParseExtCmd();
+        CycleTimingPollUart();
 
         rc = SCI_getRxStatus(SCIC_BASE); //обработка ошибок связи
         if(rc & (SCI_RXSTATUS_PARITY|SCI_RXSTATUS_OVERRUN|SCI_RXSTATUS_FRAMING|SCI_RXSTATUS_BREAK)) //0x3c

@@ -15,6 +15,8 @@
 #define N_DIR_TX    5 // все 5 передатчиков излучают в каждой серии
 #define TX_SLOT_QUANTA 5 /* TX slot: 5 quanta x 1.25 ms = 6.25 ms */ // длительность излучения одного Tx, таймерных единиц (1 ед.=1 мс)
 #define CYCLE_OVERHEAD_QUANTA 320
+#define CYCLE_NON_RAW_OVERHEAD_QUANTA 200
+#define CYCLE_NON_RAW_ACTIVE_QUANTA (MAX_CYCLE_TIME_MS - CYCLE_NON_RAW_OVERHEAD_QUANTA)
 #define MIN_SECTOR_GAP_QUANTA 0
 #define MAX_SECTOR_MEASUREMENTS 48
 #define CYCLE_ACTIVE_QUANTA (MAX_CYCLE_TIME_MS - CYCLE_OVERHEAD_QUANTA)
@@ -26,6 +28,10 @@
 #error Cyclogram has no active measurement budget
 #elif (CYCLE_ACTIVE_QUANTA - TX_SLOT_QUANTA) / (N_DIR_TX * TX_SLOT_QUANTA + MIN_SECTOR_GAP_QUANTA) < 16
 #error Cyclogram cannot fit 16 sector measurements
+#elif CYCLE_NON_RAW_OVERHEAD_QUANTA + TX_SLOT_QUANTA >= MAX_CYCLE_TIME_MS
+#error Non-RAW cyclogram has no active measurement budget
+#elif (CYCLE_NON_RAW_ACTIVE_QUANTA - TX_SLOT_QUANTA) / (N_DIR_TX * TX_SLOT_QUANTA + MIN_SECTOR_GAP_QUANTA) < 16
+#error Non-RAW cyclogram cannot fit 16 sector measurements
 #endif
 
 #ifdef __cplusplus
@@ -128,6 +134,19 @@ struct TOneWorkCycle
     uint16_t delay2ndCycle;
     uint32_t rxPrepT0; // TIMER_US timestamp at DMCSS_PreparingData entry
 };
+
+#define CYCLE_TIMING_SAMPLES 32
+struct CycleTiming
+{
+    uint32_t seq, frame, freq, mode, series, bytes;
+    uint32_t start, finish, can_begin, can_end, ready, request;
+    uint32_t uart_begin, queued, uart_end, diag, flags;
+};
+extern struct CycleTiming gCycleTiming;
+extern struct CycleTiming gCycleTimingLog[CYCLE_TIMING_SAMPLES];
+extern uint32_t gCycleTimingSeq;
+extern volatile uint32_t gCycleRequestUs;
+void CycleTimingPollUart(void);
 
 enum
 {
