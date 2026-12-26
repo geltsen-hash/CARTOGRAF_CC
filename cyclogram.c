@@ -353,8 +353,10 @@ void WorkCyclogram()
 #ifndef EMUL
     // Принимаем последовательно данные со всех приемников:
       volatile uint16_t success;
+      // В режиме эмуляции Metro.EmulRxMask разграничивает опрос: бит N = приёмник N, 0 = все.
+      #define RX_POLL_ENABLED(rx) ((gEmulRotateMode == 0) || (Metro.EmulRxMask == 0) || ((Metro.EmulRxMask >> (rx)) & 1U))
 #ifndef DEBUG_SKIP_RX_UNDIRECT
-      success = CAN_GetRxdata(1); //с 1 приемника получаем данные всегда
+      success = RX_POLL_ENABLED(1) ? CAN_GetRxdata(1) : 0; //с 1 приемника получаем данные всегда
       if(success)
       {
           crc = CRC16(gCANBuffer, sizeof(struct undirect_RX)*2); //подсчет CRC
@@ -371,7 +373,7 @@ void WorkCyclogram()
 
       if(wc.isDirectCycle)//если направленный цикл - забираем данные с 3 и 4 приемника
       {
-          success = CAN_GetRxdata(3);
+          success = RX_POLL_ENABLED(3) ? CAN_GetRxdata(3) : 0;
           if(success)
           {
               crc = CRC16(gCANBuffer, sizeof(struct direct_RX_CAN)*2); //подсчет CRC
@@ -385,7 +387,7 @@ void WorkCyclogram()
               }
           }
 
-          success = CAN_GetRxdata(4);
+          success = RX_POLL_ENABLED(4) ? CAN_GetRxdata(4) : 0;
           if(success)
           {
               crc = CRC16(gCANBuffer, sizeof(struct direct_RX_CAN)*2); //подсчет CRC
@@ -409,7 +411,7 @@ void WorkCyclogram()
           if(IsRawMode())//Получение RAW data со всех направленных приемников
           {
              //3 приемник
-            success = CAN_GetRxdataRAW(3, 1); //RX3 TX1
+            success = RX_POLL_ENABLED(3) ? CAN_GetRxdataRAW(3, 1) : 0; //RX3 TX1
             if(success)
             {
               crc = CRC16(gCANBuffer, 128 /* слов: блок I/Q от приёмника, протокол не менялся */); //подсчет CRC
@@ -425,7 +427,7 @@ void WorkCyclogram()
               //AllData[bFreq].TXSectorCondition[0] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
 
-            success = CAN_GetRxdataRAW(3, 2); //RX3 TX2
+            success = RX_POLL_ENABLED(3) ? CAN_GetRxdataRAW(3, 2) : 0; //RX3 TX2
             if(success)
             {
                 crc = CRC16(gCANBuffer, 128 /* слов: блок I/Q от приёмника, протокол не менялся */); //подсчет CRC
@@ -441,7 +443,7 @@ void WorkCyclogram()
                 //AllData[bFreq].TXSectorCondition[1] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
 
-            success = CAN_GetRxdataRAW(3, 4); //RX3 TX4
+            success = RX_POLL_ENABLED(3) ? CAN_GetRxdataRAW(3, 4) : 0; //RX3 TX4
             if(success)
             {
                 crc = CRC16(gCANBuffer, 128 /* слов: блок I/Q от приёмника, протокол не менялся */); //подсчет CRC
@@ -457,7 +459,7 @@ void WorkCyclogram()
                 //AllData[bFreq].TXSectorCondition[2] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
 
-            success = CAN_GetRxdataRAW(3, 5); //RX3 TX5
+            success = RX_POLL_ENABLED(3) ? CAN_GetRxdataRAW(3, 5) : 0; //RX3 TX5
             if(success)
             {
                 crc = CRC16(gCANBuffer, 128 /* слов: блок I/Q от приёмника, протокол не менялся */); //подсчет CRC
@@ -474,7 +476,7 @@ void WorkCyclogram()
             }
 
              //4 приемник
-            success = CAN_GetRxdataRAW(4, 1); //RX4 TX1
+            success = RX_POLL_ENABLED(4) ? CAN_GetRxdataRAW(4, 1) : 0; //RX4 TX1
             if(success)
             {
               crc = CRC16(gCANBuffer, 128 /* слов: блок I/Q от приёмника, протокол не менялся */); //подсчет CRC
@@ -489,7 +491,7 @@ void WorkCyclogram()
 
               //AllData[bFreq].TXSectorCondition[4] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
-            success = CAN_GetRxdataRAW(4, 2); //RX4 TX2
+            success = RX_POLL_ENABLED(4) ? CAN_GetRxdataRAW(4, 2) : 0; //RX4 TX2
             if(success)
             {
                 crc = CRC16(gCANBuffer, 128 /* слов: блок I/Q от приёмника, протокол не менялся */); //подсчет CRC
@@ -504,7 +506,7 @@ void WorkCyclogram()
 
                 //AllData[bFreq].TXSectorCondition[5] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
-            success = CAN_GetRxdataRAW(4, 3); //RX4 TX3
+            success = RX_POLL_ENABLED(4) ? CAN_GetRxdataRAW(4, 3) : 0; //RX4 TX3
             if(success)
             {
                 crc = CRC16(gCANBuffer, 128 /* слов: блок I/Q от приёмника, протокол не менялся */); //подсчет CRC
@@ -519,7 +521,7 @@ void WorkCyclogram()
 
                 //AllData[bFreq].TXSectorCondition[6] = (gCANBuffer[235] + gCANBuffer[236]*256 + gCANBuffer[237]*65536 + gCANBuffer[238]*16777216);
             }
-            success = CAN_GetRxdataRAW(4, 5); //RX4 TX5
+            success = RX_POLL_ENABLED(4) ? CAN_GetRxdataRAW(4, 5) : 0; //RX4 TX5
             if(success)
             {
                 crc = CRC16(gCANBuffer, 128 /* слов: блок I/Q от приёмника, протокол не менялся */); //подсчет CRC

@@ -213,7 +213,8 @@ struct METROLOGY_CARTOGRAPH
     float betta_Z_deg[2][2][4];
     float V_zx_colar_add[2][2][4];
     float d_ph_Vzx_Vzz_mG[2][2][4];
-    uint16_t service1[445]; // резерв от удалённой TURN_PRESETS, одно слово выделено под RotSpeed, общий размер прежний
+    uint16_t EmulRxMask; // маска опроса приёмников в режиме эмуляции: бит N = приёмник N; 0 = все
+    uint16_t service1[444]; // резерв от удалённой TURN_PRESETS, слова выделены под RotSpeed и EmulRxMask, общий размер прежний
     uint16_t RotSpeed;
 };
 

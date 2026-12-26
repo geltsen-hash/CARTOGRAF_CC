@@ -25,7 +25,7 @@
 uint16_t gTxDataCAN[8];
 uint16_t gRxDataCAN[8];
 volatile uint16_t gCANError = CAN_ERROR_NOERROR;
-volatile uint16_t gCANDiag = 0; // nibbles: [3:0]tx_to [7:4]rx_to [11:8]crc [15:12]bus_err
+volatile uint16_t gCANDiag = 0; // nibbles: [3:0]tx_to [7:4]rx_to маска по rxNum (бит0=rx1..бит3=rx4) [11:8]crc [15:12]bus_err
 volatile uint16_t gCANRxPktCnt = 0;
 uint16_t gCANBuffer[256]; //136
 
@@ -238,7 +238,7 @@ uint16_t CAN_GetRxdata(uint16_t rxNum) //получить данные с при
            //CPUTimer_stopTimer(TIMER_US_BASE);
            gCANError = CAN_ERROR_RX_DATA_TIMEOUT;
            GPIO_writePin(led4, 1);
-           if((gCANDiag&0x00F0)<0x00F0) gCANDiag+=0x0010;
+           if(rxNum>=1 && rxNum<=4) gCANDiag |= (uint16_t)(0x0010 << (rxNum-1));
            return false;
        }
     }
@@ -294,7 +294,7 @@ uint16_t CAN_GetRxdataRAW(uint16_t rxNum, uint16_t txNum) //получить RAW
            //CPUTimer_stopTimer(TIMER_US_BASE);
            gCANError = CAN_ERROR_RX_DATA_TIMEOUT;
            GPIO_writePin(led4, 1);
-           if((gCANDiag&0x00F0)<0x00F0) gCANDiag+=0x0010;
+           if(rxNum>=1 && rxNum<=4) gCANDiag |= (uint16_t)(0x0010 << (rxNum-1));
            return false;
        }
     }

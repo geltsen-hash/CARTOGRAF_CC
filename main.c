@@ -61,6 +61,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "math_angles.h"
+#include "emu_speed_profile.h"
 #include "CRC16ModBus.h"
 //
 // Main
@@ -103,7 +104,7 @@ boolean bAPS2MTF_C = false; //выдача в CAN MTF_C вместо AZM
 boolean continue_aps = false;
 
 uint16_t gQuantumCntr = 0; //счетчик квантов (биты 9-12 командного слова broadcast)
-uint16_t gEmulRotateMode = 0; // эмуляция вращения: 0 - боевой режим, 1 - табличный профиль скорости (emu_speed_profile.h); включается метрологией RotSpeed
+uint16_t gEmulRotateMode = 0; // эмуляция вращения: 0 - боевой режим, 1/2 - табличный профиль скорости (emu_speed_profile.h); задаётся метрологией RotSpeed
 
 bool bExtCmdGetData;
 #ifdef OLD_ALGORITHM
@@ -145,14 +146,15 @@ uint16_t GetWorkType(uint32_t signature)
 void ApplyMetrologyRotation(void)
 {
 #ifndef OLD_ALGORITHM
-    gEmulRotateMode = Metro.RotSpeed ? 1 : 0;
+    gEmulRotateMode = Metro.RotSpeed;
+    EmuProfileSelect(gEmulRotateMode);
 #endif
 }
 
 uint16_t CheckMetroData(void) //1=ok 0=ошибка
 {
 #ifndef OLD_ALGORITHM
-    if(Metro.RotSpeed > 1)
+    if(Metro.RotSpeed > 3)
         return 0;
     if(GetWorkType(Metro.signature) == TYPE_CARTOGRAPH)
     {

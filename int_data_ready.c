@@ -389,7 +389,7 @@ static uint16_t i_filter = 0;
 
        gEmuCurRpmX100 = EmuProfileCurRpmX100();
 
-       if(gEmulRotateMode == 1)      emu_rpm = (float)EmuProfileCurRpmX100()/100.0f;
+       if(gEmulRotateMode != 0)      emu_rpm = (float)EmuProfileCurRpmX100()/100.0f;
 
        if(gEmulRotateMode != 0) //EMU
 
@@ -613,7 +613,7 @@ static uint16_t i_filter = 0;
 
 
 
-       if(gEmulRotateMode == 1) //табличный профиль: один вызов ISR = один квант 1.25 мс
+       if(gEmulRotateMode != 0) //табличный профиль: один вызов ISR = один квант 1.25 мс
 
        {
 
